@@ -183,7 +183,7 @@ def main():
     except serial.SerialException as e:
         print(f"Could not open port: {e}")
         sys.exit(1)
-
+# start101Reperix
     print("Sending start command (start100Reperix)...")
     ser.write(b"start100Reperix\n")
     time.sleep(0.5)
