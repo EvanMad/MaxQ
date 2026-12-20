@@ -1,15 +1,16 @@
 import { useSyncExternalStore } from 'react'
-import type { FrameRow } from '@shared/ipc'
+import { FRAME_HISTORY_LIMIT, type FrameRow } from '@shared/ipc'
 import { decodePayload, hexToBytes, type Packet } from '@shared/packet'
 
 /**
- * The renderer's one copy of received telemetry: recent history from the
- * database plus every frame received live, decoded once and shared by every
- * page. Pages keep their data when you navigate away and back.
+ * The renderer's one copy of telemetry: recent history from the flight log,
+ * then every frame as it arrives, live from the radio or from a replay.
+ * Decoded once and shared by every page, so pages keep their data when you
+ * navigate away and back.
  */
 
 /** How many frames the renderer keeps. Pages that show fewer take the newest. */
-export const HISTORY_LIMIT = 500
+export const HISTORY_LIMIT = FRAME_HISTORY_LIMIT
 
 export interface ParsedFrame {
   id: number
@@ -24,6 +25,11 @@ export interface ParsedFrame {
 let frames: readonly ParsedFrame[] = []
 const listeners = new Set<() => void>()
 let started = false
+
+/** Frames that arrive while history is loading; null when no load is running. */
+let pending: ParsedFrame[] | null = null
+/** Bumped by every reset, so a history load that finishes late is ignored. */
+let generation = 0
 
 function toParsedFrame(row: FrameRow): ParsedFrame | null {
   try {
@@ -40,36 +46,57 @@ function toParsedFrame(row: FrameRow): ParsedFrame | null {
   }
 }
 
+function decodeAll(rows: readonly FrameRow[]): ParsedFrame[] {
+  return rows.flatMap(r => toParsedFrame(r) ?? [])
+}
+
 function publish(next: readonly ParsedFrame[]): void {
   frames = next.length > HISTORY_LIMIT ? next.slice(-HISTORY_LIMIT) : next
   listeners.forEach(l => l())
 }
 
-/** Loads history and starts listening for frames. Safe to call more than once. */
+/** Replaces everything on screen with recent history from the flight log. */
+function loadHistory(): void {
+  const gen = ++generation
+  pending = []
+  publish([])
+  window.api
+    .getFrames(HISTORY_LIMIT)
+    .catch(() => [] as FrameRow[])
+    .then(rows => {
+      if (gen !== generation) return // reset again since
+      const history = decodeAll(rows).reverse()
+      const lastId = history.at(-1)?.id ?? -Infinity
+      const live = (pending ?? []).filter(f => f.id > lastId) // the load may already include some
+      pending = null
+      publish([...history, ...live])
+    })
+}
+
+/** Starts listening for frames and loads history. Safe to call more than once. */
 export function startTelemetry(): void {
   if (started || !window.api) return
   started = true
 
   // Listen before loading history, so nothing received during the load is lost.
-  let pending: ParsedFrame[] | null = []
-  window.api.onSerialEvent(event => {
-    if (event.type !== 'frame') return
-    const frame = toParsedFrame(event.frame)
-    if (!frame) return
-    if (pending) pending.push(frame)
-    else publish([...frames, frame])
+  window.api.onTelemetry(event => {
+    if (event.type === 'reset') {
+      if (event.frames) {
+        generation++
+        pending = null
+        publish(decodeAll(event.frames))
+      } else {
+        loadHistory()
+      }
+    } else if (event.type === 'frame') {
+      const frame = toParsedFrame(event.frame)
+      if (!frame) return
+      if (pending) pending.push(frame)
+      else publish([...frames, frame])
+    }
   })
 
-  window.api
-    .getFrames(HISTORY_LIMIT)
-    .catch(() => [] as FrameRow[])
-    .then(rows => {
-      const history = rows.flatMap(r => toParsedFrame(r) ?? []).reverse()
-      const lastId = history.at(-1)?.id ?? -Infinity
-      const live = pending!.filter(f => f.id > lastId) // the load may already include some
-      pending = null
-      publish([...history, ...live])
-    })
+  loadHistory()
 }
 
 function subscribe(listener: () => void): () => void {

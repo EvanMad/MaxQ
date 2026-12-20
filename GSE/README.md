@@ -22,20 +22,24 @@ src/
     index.ts           app lifecycle; wires the services below together
     serial/framing.ts  splits the radio's byte stream into frames and status tokens
     serial/SerialService.ts  opening, closing and reading the serial port
+    replay/            plays a recording (.db or exported .csv) back as if live
     db.ts              FrameStore: the SQLite frame log (packets.db)
     ipc.ts             request handlers for the renderer
     tiles.ts           tiles:// protocol, offline map tile cache
   preload/index.ts     exposes the ipc.ts contract as window.api
   renderer/src/
     state/telemetry.ts the one store of received frames, shared by every page
+    state/replay.ts    replay progress, as the main process reports it
     routes.ts          the list of pages (sidebar and page switcher read it)
     lib/settings.ts    persisted settings (serial port, baud rate)
     pages/             Tracking, Map, Raw, Settings
     components/        shell (Sidebar, StatusBar), ui/, charts/
 ```
 
-Data flow: serial bytes → `FrameDecoder` → `FrameStore.insert` → `serial:data`
-event → `state/telemetry.ts` decodes once → pages read it with `useFrames()`.
+Data flow: serial bytes → `FrameDecoder` → `FrameStore.insert` → `telemetry:event`
+→ `state/telemetry.ts` decodes once → pages read it with `useFrames()`.
+A replay sends its frames down the same `telemetry:event` channel, skipping the
+database, so every page works the same for replays.
 
 ## Common changes
 

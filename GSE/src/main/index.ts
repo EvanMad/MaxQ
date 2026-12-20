@@ -1,9 +1,10 @@
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
-import { IPC, type SerialEvent } from '@shared/ipc'
+import { IPC, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { FrameStore } from './db'
 import { registerIpcHandlers } from './ipc'
+import { ReplayService } from './replay/ReplayService'
 import { SerialService } from './serial/SerialService'
 import { handleTileRequests, registerTileScheme } from './tiles'
 
@@ -11,8 +12,12 @@ registerTileScheme() // must happen before the app is ready
 
 let mainWindow: BrowserWindow | null = null
 
-function send(event: SerialEvent): void {
-  mainWindow?.webContents.send(IPC.serialEvent, event)
+function send(event: TelemetryEvent): void {
+  mainWindow?.webContents.send(IPC.telemetry, event)
+}
+
+function sendReplayState(state: ReplayState): void {
+  mainWindow?.webContents.send(IPC.replayState, state)
 }
 
 /**
@@ -74,7 +79,21 @@ app.whenReady().then(() => {
     onUnexpectedClose: () => send({ type: 'closed' }),
   })
 
-  registerIpcHandlers(serial, frames)
+  // Replayed frames go to the screen only, never into the flight log.
+  const replay = new ReplayService({
+    frame: frame => send({ type: 'frame', frame }),
+    reset: rows => send({ type: 'reset', frames: rows }),
+    state: sendReplayState,
+  })
+
+  registerIpcHandlers({
+    serial,
+    frames,
+    replay,
+    logPath: databasePath(),
+    recordingsDir: is.dev ? process.cwd() : app.getPath('documents'),
+    window: () => mainWindow,
+  })
   handleTileRequests(join(app.getPath('userData'), 'tile-cache'))
   createWindow()
 
@@ -83,11 +102,13 @@ app.whenReady().then(() => {
   })
 
   app.on('window-all-closed', () => {
+    replay.close()
     void serial.disconnect()
     if (process.platform !== 'darwin') app.quit()
   })
 
   app.on('will-quit', () => {
+    replay.close()
     void serial.disconnect()
     frames.close()
   })

@@ -16,7 +16,7 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     if (!window.api) return
-    return window.api.onSerialEvent(event => {
+    return window.api.onTelemetry(event => {
       switch (event.type) {
         case 'status':
           setStatus(event.token)

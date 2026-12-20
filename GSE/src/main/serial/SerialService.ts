@@ -22,6 +22,11 @@ export class SerialService {
 
   constructor(private readonly handlers: SerialHandlers) {}
 
+  /** True from a successful connect() until the port closes. */
+  get connected(): boolean {
+    return this.port !== null
+  }
+
   static async listPorts(): Promise<string[]> {
     const ports = await SerialPort.list()
     return ports.map(p => p.path)
