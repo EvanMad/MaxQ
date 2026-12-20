@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { FrameDecoder, type FramingEvent } from './framing'
+
+// The sample capture parser.py ships as DEMO_RAW.
+const DEMO =
+  'GstartOk262            ' +
+  'RB2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000|Grssi-106/Gsnr-2          ' +
+  'RB23020001005EBD060000000000000000000000000000000000007F006100010000A60F000041000053000000|Grssi-106/Gsnr-1          ' +
+  'RB2302000100BDBF060000000000000000000000000000000000007F006100010000A60F000041000047620000|Grssi-106/Gsnr-2          ' +
+  'RB230200010042C2060000000000000000000000000000000000007F006100010000A60F000041000041000000|Grssi-106/Gsnr-2          ' +
+  'RB230200010042C2060000000000000000000000000000000000007F006100010000A60F000041000041000000|Grssi-106/Gsnr-2          '
+
+const frames = (evs: FramingEvent[]) => evs.filter(e => e.kind === 'frame')
+const statuses = (evs: FramingEvent[]) => evs.flatMap(e => (e.kind === 'status' ? [e.token] : []))
+
+/** Feeds `text` in pieces of the given sizes, cycling through them. */
+function feed(text: string, sizes: number[]): FramingEvent[] {
+  const d = new FrameDecoder()
+  const out: FramingEvent[] = []
+  for (let i = 0, k = 0; i < text.length; k++) {
+    const n = sizes[k % sizes.length]
+    out.push(...d.push(text.slice(i, i + n)))
+    i += n
+  }
+  return out
+}
+
+describe('FrameDecoder', () => {
+  it('emits every frame whose end is known (the last waits for the next marker)', () => {
+    const evs = new FrameDecoder().push(DEMO)
+    expect(frames(evs)).toHaveLength(4)
+    expect(frames(evs)[0]).toEqual({
+      kind: 'frame',
+      hex: '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000',
+      rssi: -106,
+      snr: -2,
+    })
+    expect(frames(evs).map(f => f.kind === 'frame' && f.snr)).toEqual([-2, -1, -2, -2])
+  })
+
+  it('emits the last frame once the next marker arrives', () => {
+    const d = new FrameDecoder()
+    d.push(DEMO)
+    expect(frames(d.push('RB'))).toHaveLength(1)
+  })
+
+  it.each([[1], [3], [7, 2, 13], [64], [4096]])('gives the same result however the stream is split (%j)', (...sizes) => {
+    const evs = feed(DEMO, sizes)
+    expect(frames(evs)).toEqual(frames(new FrameDecoder().push(DEMO)))
+    expect(statuses(evs)).toEqual(['GstartOk262'])
+  })
+
+  it('emits each status token once, and only once it is complete', () => {
+    const d = new FrameDecoder()
+    expect(statuses(d.push('GstartO'))).toEqual([])
+    expect(statuses(d.push('k262'))).toEqual([])
+    expect(statuses(d.push('  '))).toEqual(['GstartOk262'])
+    expect(statuses(d.push('   '))).toEqual([])
+    expect(statuses(d.push('Gstop '))).toEqual(['Gstop'])
+  })
+
+  it('finds status tokens between frames', () => {
+    const evs = new FrameDecoder().push(DEMO.replace('Gsnr-1          ', 'Gsnr-1  Gbusy  '))
+    expect(statuses(evs)).toEqual(['GstartOk262', 'Gbusy'])
+  })
+
+  it('leaves RSSI and SNR null when the metadata is missing', () => {
+    const hex = '00'.repeat(40)
+    const [f] = frames(new FrameDecoder().push(`RB${hex}|garbage RB`))
+    expect(f).toEqual({ kind: 'frame', hex, rssi: null, snr: null })
+  })
+
+  it('drops frames that are too short or have no separator', () => {
+    const evs = new FrameDecoder().push(`RB${'00'.repeat(39)}|Grssi-1/Gsnr-1 RB${'00'.repeat(40)} RB`)
+    expect(frames(evs)).toEqual([])
+  })
+
+  it('strips non-hex characters and a trailing odd nibble', () => {
+    const [f] = frames(new FrameDecoder().push(`RB${'ab'.repeat(40)} \r\nc|Grssi-1/Gsnr-2 RB`))
+    expect(f).toMatchObject({ hex: 'ab'.repeat(40) })
+  })
+
+  it('keeps its buffer bounded when no frames arrive', () => {
+    const d = new FrameDecoder()
+    for (let i = 0; i < 100; i++) d.push('x'.repeat(10_000))
+    expect((d as unknown as { buf: string }).buf.length).toBeLessThanOrEqual(65536)
+  })
+})

@@ -3,6 +3,8 @@ import { Plug, PlugZap } from 'lucide-react'
 import { useConnection } from '@/context/ConnectionContext'
 import { cn } from '@/lib/utils'
 
+const BLINK_MS = 350
+
 function timeSince(date: Date): string {
   const s = Math.floor((Date.now() - date.getTime()) / 1000)
   if (s < 5)  return 'just now'
@@ -11,14 +13,44 @@ function timeSince(date: Date): string {
   return `${Math.floor(s / 3600)}h ago`
 }
 
-export default function StatusBar() {
-  const { connected, status, lastPacketAt, blink, toggle } = useConnection()
-  const [, tick] = useState(0)
+/** When the last live frame arrived, and whether one arrived just now. */
+function useLinkActivity() {
+  const [lastPacketAt, setLastPacketAt] = useState<Date | null>(null)
+  const [blink, setBlink] = useState(false)
 
   useEffect(() => {
-    const id = setInterval(() => tick(n => n + 1), 1000)
-    return () => clearInterval(id)
+    if (!window.api) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = window.api.onSerialEvent(event => {
+      if (event.type !== 'frame') return
+      setLastPacketAt(new Date())
+      setBlink(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setBlink(false), BLINK_MS)
+    })
+    return () => {
+      off()
+      clearTimeout(timer)
+    }
   }, [])
+
+  return { lastPacketAt, blink }
+}
+
+/** Re-renders the caller every `ms` while `active`, so relative times stay current. */
+function useTick(ms: number, active: boolean) {
+  const [, setN] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => setN(n => n + 1), ms)
+    return () => clearInterval(id)
+  }, [ms, active])
+}
+
+export default function StatusBar() {
+  const { connected, status, toggle } = useConnection()
+  const { lastPacketAt, blink } = useLinkActivity()
+  useTick(1000, lastPacketAt !== null)
 
   return (
     <div className="flex flex-shrink-0 items-center gap-3 border-b border-border bg-background px-4 py-2">

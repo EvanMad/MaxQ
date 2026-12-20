@@ -1,54 +1,51 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { readSetting } from '@/lib/settings'
 
 interface ConnectionCtx {
   connected: boolean
   status: string
-  lastPacketAt: Date | null
-  blink: boolean
   toggle: () => Promise<void>
 }
 
-const Ctx = createContext<ConnectionCtx>({
-  connected: false,
-  status: 'Disconnected',
-  lastPacketAt: null,
-  blink: false,
-  toggle: async () => {},
-})
+const Ctx = createContext<ConnectionCtx | null>(null)
 
 export function ConnectionProvider({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState(false)
   const [status, setStatus] = useState('Disconnected')
-  const [lastPacketAt, setLastPacketAt] = useState<Date | null>(null)
-  const [blink, setBlink] = useState(false)
-  const blinkTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const busy = useRef(false)
 
   useEffect(() => {
     if (!window.api) return
-    return window.api.onSerialData(raw => {
-      const msg = raw as { type: string; token?: string; message?: string }
-      if (msg.type === 'status') {
-        setStatus(msg.token ?? 'unknown')
-      } else if (msg.type === 'error') {
-        setStatus(`Error: ${msg.message}`)
-        setConnected(false)
-      } else if (msg.type === 'frame') {
-        setLastPacketAt(new Date())
-        setBlink(true)
-        if (blinkTimer.current) clearTimeout(blinkTimer.current)
-        blinkTimer.current = setTimeout(() => setBlink(false), 350)
+    return window.api.onSerialEvent(event => {
+      switch (event.type) {
+        case 'status':
+          setStatus(event.token)
+          break
+        case 'error':
+          setStatus(`Error: ${event.message}`)
+          setConnected(false)
+          break
+        case 'closed':
+          setStatus('Disconnected')
+          setConnected(false)
+          break
       }
     })
   }, [])
 
-  async function toggle() {
-    const port = localStorage.getItem('serial-port') ?? ''
-    const baud = JSON.parse(localStorage.getItem('baud-rate') ?? '115200') as number
-    if (connected) {
-      await window.api.disconnect()
-      setConnected(false)
-      setStatus('Disconnected')
-    } else {
+  const toggle = useCallback(async () => {
+    if (busy.current) return // a click while connecting or disconnecting
+    busy.current = true
+    try {
+      if (connected) {
+        await window.api.disconnect()
+        setConnected(false)
+        setStatus('Disconnected')
+        return
+      }
+
+      const port = readSetting('serialPort')
+      const baud = readSetting('baudRate')
       if (!port) {
         setStatus('No port — check Settings')
         return
@@ -57,19 +54,21 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
       const res = await window.api.connect(port, baud)
       if (res.ok) {
         setConnected(true)
-        const portShort = port.split('/').pop() ?? port
-        setStatus(`${portShort} @ ${baud.toLocaleString()}`)
+        setStatus(`${port.split('/').pop() ?? port} @ ${baud.toLocaleString()}`)
       } else {
-        setStatus('Connection failed')
+        setStatus(`Connection failed: ${res.error}`)
       }
+    } finally {
+      busy.current = false
     }
-  }
+  }, [connected])
 
-  return (
-    <Ctx.Provider value={{ connected, status, lastPacketAt, blink, toggle }}>
-      {children}
-    </Ctx.Provider>
-  )
+  const value = useMemo(() => ({ connected, status, toggle }), [connected, status, toggle])
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-export const useConnection = () => useContext(Ctx)
+export function useConnection(): ConnectionCtx {
+  const ctx = useContext(Ctx)
+  if (!ctx) throw new Error('useConnection must be used inside ConnectionProvider')
+  return ctx
+}
