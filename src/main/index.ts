@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
+import { mkdirSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
 import { IPC, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { FrameStore } from './db'
@@ -21,12 +22,14 @@ function sendReplayState(state: ReplayState): void {
 }
 
 /**
- * In development the database sits in the project folder, where the Python
- * export scripts expect it. A packaged app has no meaningful working
+ * In development the database is data/packets.db in the project, where the
+ * Python scripts expect it. A packaged app has no meaningful working
  * directory, so it uses its user-data folder instead.
  */
 function databasePath(): string {
-  return join(is.dev ? process.cwd() : app.getPath('userData'), 'packets.db')
+  const dir = is.dev ? join(process.cwd(), 'data') : app.getPath('userData')
+  mkdirSync(dir, { recursive: true })
+  return join(dir, 'packets.db')
 }
 
 /** Receive time as stored in the database: UTC `HH:MM:SS.mmm`. */

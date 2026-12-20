@@ -1,12 +1,11 @@
 import csv
 import sqlite3
 from datetime import date
-from pathlib import Path
 
-from parser import decode_payload
+from parser import DATA_DIR, decode_payload
 
-DB_PATH  = Path(__file__).parent / "packets.db"
-OUT_PATH = Path(__file__).parent / f"latlon_{date.today().isoformat()}.csv"
+DB_PATH  = DATA_DIR / "packets.db"
+OUT_PATH = DATA_DIR / f"latlon_{date.today().isoformat()}.csv"
 
 conn = sqlite3.connect(DB_PATH)
 rows = conn.execute("SELECT raw_hex FROM frames ORDER BY id").fetchall()

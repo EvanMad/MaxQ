@@ -1,13 +1,10 @@
 [project]
 name = "reperix"
 version = "0.1.0"
-description = "Add your description here"
+description = "Python tools for Reperix ground-station telemetry (see scripts/)"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "customtkinter>=5.2.2",
     "pyserial>=3.5",
-    "serial>=0.0.97",
 ]
-
-[tool.uv.workspace]
-members = ["GSE"]

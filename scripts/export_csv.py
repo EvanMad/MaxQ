@@ -7,11 +7,10 @@
 export_csv.py
 Export all decoded telemetry fields from a packets.db (frames table) to CSV.
 
-Usage:
-    uv run export_csv.py [db_path] [out_path]
-    ./export_csv.py [db_path] [out_path]
+Usage (from the repo root):
+    uv run scripts/export_csv.py [db_path] [out_path]
 
-Defaults to packets.db in this directory and packets_<today>.csv for output.
+Defaults to data/packets.db, writing data/packets_<today>.csv.
 """
 
 import csv
@@ -20,10 +19,10 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from parser import FIELD_ORDER, decode_payload
+from parser import DATA_DIR, FIELD_ORDER, decode_payload
 
-DEFAULT_DB  = Path(__file__).parent / "packets.db"
-DEFAULT_OUT = Path(__file__).parent / f"packets_{date.today().isoformat()}.csv"
+DEFAULT_DB  = DATA_DIR / "packets.db"
+DEFAULT_OUT = DATA_DIR / f"packets_{date.today().isoformat()}.csv"
 
 
 def main():

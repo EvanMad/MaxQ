@@ -1,18 +1,17 @@
 """
 export_gps_today.py
-Export GPS coordinates from today's packets.db entries to a CSV file.
+Export GPS coordinates from data/packets.db to data/gps_<today>.csv.
 """
 
 import csv
 import sqlite3
 import sys
 from datetime import date
-from pathlib import Path
 
-from parser import decode_payload
+from parser import DATA_DIR, decode_payload
 
-DB_PATH  = Path(__file__).parent / "packets.db"
-OUT_PATH = Path(__file__).parent / f"gps_{date.today().isoformat()}.csv"
+DB_PATH  = DATA_DIR / "packets.db"
+OUT_PATH = DATA_DIR / f"gps_{date.today().isoformat()}.csv"
 
 def main():
     conn = sqlite3.connect(DB_PATH)
