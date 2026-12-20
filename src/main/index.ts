@@ -21,13 +21,16 @@ function sendReplayState(state: ReplayState): void {
   mainWindow?.webContents.send(IPC.replayState, state)
 }
 
+/** data/ in the project: recordings, and the frame log in development. */
+const projectDataDir = (): string => join(process.cwd(), 'data')
+
 /**
  * In development the database is data/packets.db in the project, where the
  * Python scripts expect it. A packaged app has no meaningful working
  * directory, so it uses its user-data folder instead.
  */
 function databasePath(): string {
-  const dir = is.dev ? join(process.cwd(), 'data') : app.getPath('userData')
+  const dir = is.dev ? projectDataDir() : app.getPath('userData')
   mkdirSync(dir, { recursive: true })
   return join(dir, 'packets.db')
 }
@@ -67,7 +70,8 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  const frames = new FrameStore(databasePath())
+  const logPath = databasePath()
+  const frames = new FrameStore(logPath)
 
   const serial = new SerialService({
     onFrame(hex, rssi, snr) {
@@ -93,8 +97,8 @@ app.whenReady().then(() => {
     serial,
     frames,
     replay,
-    logPath: databasePath(),
-    recordingsDir: is.dev ? process.cwd() : app.getPath('documents'),
+    logPath,
+    recordingsDir: is.dev ? projectDataDir() : app.getPath('documents'),
     window: () => mainWindow,
   })
   handleTileRequests(join(app.getPath('userData'), 'tile-cache'))
