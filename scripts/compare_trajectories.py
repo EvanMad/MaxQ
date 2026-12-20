@@ -12,8 +12,9 @@ import math
 import sys
 from pathlib import Path
 
-GPS_FILE    = Path(__file__).parent / "gps_2026-06-19.csv"
-LATLON_FILE = Path(__file__).parent / "latlon_2026-06-19.csv"
+DATA_DIR    = Path(__file__).resolve().parent.parent / "data"
+GPS_FILE    = DATA_DIR / "gps_2026-06-19.csv"
+LATLON_FILE = DATA_DIR / "latlon_2026-06-19.csv"
 
 EARTH_R = 6_371_000  # metres
 

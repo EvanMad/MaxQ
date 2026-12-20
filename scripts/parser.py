@@ -9,7 +9,7 @@ Public surface (import these in main.py / GUI):
     format_record(d, rssi, snr, raw_hex) -> str
     csv_row(d, rssi, snr) -> str
     SerialSession(port, baud, on_packet, on_status, *, csv_path, start_cmd)
-    FIELD_ORDER, CSV_HEADER, DEFAULT_PORT, DEFAULT_BAUD, START_COMMAND
+    FIELD_ORDER, CSV_HEADER, DEFAULT_PORT, DEFAULT_BAUD, START_COMMAND, DATA_DIR
     DEMO_RAW  (bytes fixture for offline testing)
 
 The Electron app's equivalent is src/shared/packet.ts (PACKET_FIELDS); keep the
@@ -30,6 +30,9 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
+
+# Recordings live in data/ at the repo root, next to this scripts/ folder.
+DATA_DIR        = Path(__file__).resolve().parent.parent / "data"
 
 DEFAULT_PORT    = "/dev/cu.usbmodem3101"
 DEFAULT_BAUD    = 115200
