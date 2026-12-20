@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Moon, Sun, RefreshCw } from 'lucide-react'
+import { Eye, EyeOff, Moon, Sun, RefreshCw } from 'lucide-react'
 import { useTheme } from '@/context/ThemeContext'
 import { BAUD_RATES, useSetting } from '@/lib/settings'
 import { cn } from '@/lib/utils'
@@ -111,7 +111,44 @@ export default function SettingsPage() {
             </div>
           </div>
         </section>
+
+        <MapSettings />
       </div>
     </div>
+  )
+}
+
+function MapSettings() {
+  const [apiKey, setApiKey] = useSetting('mapApiKey')
+  const [visible, setVisible] = useState(false)
+
+  return (
+    <section>
+      <h2 className="mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground">
+        Map
+      </h2>
+      <div className="rounded-lg border border-border bg-card px-4 py-4">
+        <label htmlFor="map-api-key" className="mb-1.5 block text-sm font-medium">CARTO API Key</label>
+        <div className="flex gap-2">
+          <input
+            id="map-api-key"
+            type={visible ? 'text' : 'password'}
+            value={apiKey}
+            onChange={e => setApiKey(e.target.value.trim())}
+            placeholder="Paste your key"
+            autoComplete="off"
+            spellCheck={false}
+            className="flex-1 rounded-md border border-input bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <button
+            onClick={() => setVisible(v => !v)}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border border-border bg-background transition-colors hover:bg-accent"
+            aria-label={visible ? 'Hide key' : 'Show key'}
+          >
+            {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }

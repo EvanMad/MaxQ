@@ -4,6 +4,8 @@ import { useCallback, useState } from 'react'
 const SETTINGS = {
   serialPort: { key: 'serial-port', fallback: '' },
   baudRate:   { key: 'baud-rate',   fallback: 115200 },
+  /** CARTO Basemaps key, sent with map tile requests. */
+  mapApiKey:  { key: 'map-api-key', fallback: '' },
 }
 
 type SettingName = keyof typeof SETTINGS

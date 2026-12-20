@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import { Crosshair, Locate } from 'lucide-react'
 import { SectionLabel } from '@/components/ui/Panel'
 import { useFrames, type ParsedFrame } from '@/state/telemetry'
+import { readSetting } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 
 const COLOR = '#60a5fa'
@@ -13,8 +14,15 @@ const DEFAULT_PINGS = 5
 const INITIAL_VIEW = { center: [51.5, -0.09] as L.LatLngTuple, zoom: 16 }
 /** Served by the main process from its offline tile cache (src/main/tiles.ts). */
 const TILE_URL = 'tiles://tiles/{z}/{x}/{y}.png'
+/** Wording required by CARTO's basemap terms. */
+const ATTRIBUTION = '© OpenStreetMap contributors, © CARTO'
 /** Shown for tiles that are neither cached nor reachable. */
 const BLANK_TILE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+
+/** The main process passes the CARTO key on to the tile server. */
+function tileUrl(apiKey: string): string {
+  return apiKey ? `${TILE_URL}?key=${encodeURIComponent(apiKey)}` : TILE_URL
+}
 
 function hasGps(f: ParsedFrame): boolean {
   return f.packet.gpsLat !== 0 || f.packet.gpsLng !== 0
@@ -77,7 +85,7 @@ export default function MapPage() {
   useEffect(() => {
     if (!containerRef.current) return
     const map = L.map(containerRef.current, { ...INITIAL_VIEW, zoomControl: false })
-    L.tileLayer(TILE_URL, { attribution: '© OpenStreetMap © CARTO', maxZoom: 21, errorTileUrl: BLANK_TILE }).addTo(map)
+    L.tileLayer(tileUrl(readSetting('mapApiKey')), { attribution: ATTRIBUTION, maxZoom: 21, errorTileUrl: BLANK_TILE }).addTo(map)
     L.control.zoom({ position: 'bottomright' }).addTo(map) // clear of the controls on the left
     mapRef.current = map
     pingLayerRef.current = L.layerGroup().addTo(map)
