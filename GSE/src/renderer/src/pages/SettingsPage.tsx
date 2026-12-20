@@ -1,33 +1,20 @@
 import { useState } from 'react'
 import { Moon, Sun, RefreshCw } from 'lucide-react'
 import { useTheme } from '@/context/ThemeContext'
+import { BAUD_RATES, useSetting } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-
-const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
-
-function usePersistedState<T>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => {
-    const stored = localStorage.getItem(key)
-    return stored !== null ? (JSON.parse(stored) as T) : initial
-  })
-  const set = (v: T) => {
-    setValue(v)
-    localStorage.setItem(key, JSON.stringify(v))
-  }
-  return [value, set] as const
-}
 
 export default function SettingsPage() {
   const { theme, toggleTheme } = useTheme()
-  const [port, setPort] = usePersistedState<string>('serial-port', '')
-  const [baud, setBaud] = usePersistedState<number>('baud-rate', 115200)
+  const [port, setPort] = useSetting('serialPort')
+  const [baud, setBaud] = useSetting('baudRate')
   const [ports, setPorts] = useState<string[]>(port ? [port] : [])
   const [scanning, setScanning] = useState(false)
 
   async function scanPorts() {
     setScanning(true)
     try {
-      const found: string[] = await (window as any).api.listSerialPorts()
+      const found = await window.api.listSerialPorts()
       setPorts(found)
       if (found.length > 0 && !found.includes(port)) setPort(found[0])
     } finally {
@@ -103,7 +90,7 @@ export default function SettingsPage() {
                 </button>
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground">
-                Click scan to select a port via the system dialog.
+                Click scan to list the available serial ports.
               </p>
             </div>
 

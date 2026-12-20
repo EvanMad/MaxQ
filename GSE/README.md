@@ -1,0 +1,55 @@
+# Reperix Ground Station (GSE)
+
+Electron app that receives Reperix telemetry from the ground-station radio over
+serial, logs every frame to SQLite, and shows it live.
+
+```bash
+npm install
+npm run dev        # run the app with hot reload
+npm run typecheck  # main/preload and renderer
+npm test           # unit tests (packet decoding, serial framing)
+npm run build
+```
+
+## Layout
+
+```
+src/
+  shared/              used by main, preload and renderer
+    packet.ts          packet layout: decoding and display, driven by PACKET_FIELDS
+    ipc.ts             the main <-> renderer contract (channels, events, window.api type)
+  main/                Electron main process
+    index.ts           app lifecycle; wires the services below together
+    serial/framing.ts  splits the radio's byte stream into frames and status tokens
+    serial/SerialService.ts  opening, closing and reading the serial port
+    db.ts              FrameStore: the SQLite frame log (packets.db)
+    ipc.ts             request handlers for the renderer
+    tiles.ts           tiles:// protocol, offline map tile cache
+  preload/index.ts     exposes the ipc.ts contract as window.api
+  renderer/src/
+    state/telemetry.ts the one store of received frames, shared by every page
+    routes.ts          the list of pages (sidebar and page switcher read it)
+    lib/settings.ts    persisted settings (serial port, baud rate)
+    pages/             Tracking, Map, Raw, Settings
+    components/        shell (Sidebar, StatusBar), ui/, charts/
+```
+
+Data flow: serial bytes → `FrameDecoder` → `FrameStore.insert` → `serial:data`
+event → `state/telemetry.ts` decodes once → pages read it with `useFrames()`.
+
+## Common changes
+
+- **New telemetry field:** add an entry to `PACKET_FIELDS` in
+  `src/shared/packet.ts`. The `Packet` type, the decoder and the Raw page follow.
+  Mirror it in `decode_payload()` in `parser.py` for the export scripts.
+- **New page:** create it under `src/renderer/src/pages/` and add it to `ROUTES`
+  in `src/renderer/src/routes.ts`.
+- **New main-process call:** add the channel and its type to `src/shared/ipc.ts`,
+  handle it in `src/main/ipc.ts` and expose it in `src/preload/index.ts`; the
+  compiler flags any of the three that is missing.
+
+## Data
+
+In development the frame log is `packets.db` in this folder (WAL mode). The
+Python scripts read it: `uv run export_csv.py` exports every decoded field to CSV.
+A packaged build keeps it in the app's user-data folder instead.

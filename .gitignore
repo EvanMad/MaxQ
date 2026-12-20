@@ -13,3 +13,8 @@ wheels/
 GSE/node_modules/
 GSE/out/
 GSE/package-lock.json
+
+# SQLite write-ahead log files (the app opens packets.db in WAL mode)
+*.db-wal
+*.db-shm
+*.tsbuildinfo

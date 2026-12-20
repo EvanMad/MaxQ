@@ -1,40 +1,17 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { IPC, type GseApi, type SerialEvent } from '@shared/ipc'
 
-const api = {
-  listSerialPorts: (): Promise<string[]> =>
-    ipcRenderer.invoke('serial:list-ports'),
+const api: GseApi = {
+  listSerialPorts: () => ipcRenderer.invoke(IPC.listPorts),
+  connect: (port, baud) => ipcRenderer.invoke(IPC.connect, port, baud),
+  disconnect: () => ipcRenderer.invoke(IPC.disconnect),
+  getFrames: limit => ipcRenderer.invoke(IPC.getFrames, limit),
 
-  connect: (port: string, baud: number): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('serial:connect', port, baud),
-
-  disconnect: (): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('serial:disconnect'),
-
-  onSerialData: (callback: (msg: unknown) => void): (() => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, msg: unknown) => callback(msg)
-    ipcRenderer.on('serial:data', handler)
-    return () => ipcRenderer.off('serial:data', handler)
+  onSerialEvent: callback => {
+    const handler = (_e: IpcRendererEvent, event: SerialEvent) => callback(event)
+    ipcRenderer.on(IPC.serialEvent, handler)
+    return () => ipcRenderer.off(IPC.serialEvent, handler)
   },
-
-  getFrames: (limit = 500): Promise<Array<{ id: number; ts: string; raw_hex: string; rssi: number | null; snr: number | null }>> =>
-    ipcRenderer.invoke('db:get-frames', limit),
 }
 
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-  } catch (error) {
-    console.error(error)
-  }
-  try {
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
-  }
-} else {
-  // @ts-ignore
-  window.electron = electronAPI
-  // @ts-ignore
-  window.api = api
-}
+contextBridge.exposeInMainWorld('api', api)

@@ -12,6 +12,9 @@ Public surface (import these in main.py / GUI):
     FIELD_ORDER, CSV_HEADER, DEFAULT_PORT, DEFAULT_BAUD, START_COMMAND
     DEMO_RAW  (bytes fixture for offline testing)
 
+The Electron app's equivalent is src/shared/packet.ts (PACKET_FIELDS); keep the
+two layouts in step when a field changes.
+
 Callbacks used by process_buffer / SerialSession:
     on_packet(d: dict, rssi: int|None, snr: int|None, raw_hex: str)
     on_status(token: str)
