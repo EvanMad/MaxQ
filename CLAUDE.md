@@ -3,9 +3,11 @@
 Goal: a universal rocketry ground station that is customisable, functional and better than vendor software.
 Layout, data flow and common changes: @README.md
 
-## Task → PR
+## `auto:` task → PR
 
-A described task means: take it all the way to an open PR. A question means: answer it, change nothing.
+Only when the prompt starts with `auto:`. Take the task all the way to an open PR, without stopping to check in.
+Without `auto:`, work normally: do what was asked, and don't branch, commit, push or open a PR unless told to.
+The other sections always apply.
 
 1. `git fetch`, then branch from `origin/main`: `feat/…` or `fix/…`. One concern per PR.
 2. Make the smallest change that solves it. Add tests for logic. Update the docs it makes wrong.
