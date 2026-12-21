@@ -24,6 +24,13 @@ const api: GseApi = {
     onState: callback => subscribe<FlightState>(IPC.flightState, callback),
   },
 
+  layouts: {
+    load: () => ipcRenderer.sendSync(IPC.layoutsLoad),
+    save: pages => ipcRenderer.invoke(IPC.layoutsSave, pages),
+    export: (pages, name) => ipcRenderer.invoke(IPC.layoutsExport, pages, name),
+    import: () => ipcRenderer.invoke(IPC.layoutsImport),
+  },
+
   library: {
     list: () => ipcRenderer.invoke(IPC.libraryList),
     exportCsv: file => ipcRenderer.invoke(IPC.libraryExportCsv, file),

@@ -4,6 +4,7 @@ import { is } from '@electron-toolkit/utils'
 import { IPC, type FlightState, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
+import { LayoutStore } from './layouts/layoutFile'
 import { RecordingLibrary } from './replay/library'
 import { ReplayService } from './replay/ReplayService'
 import { SerialService } from './serial/SerialService'
@@ -135,6 +136,7 @@ app.whenReady().then(() => {
     replay,
     // The flight being recorded is left out of the library until it ends.
     library: new RecordingLibrary(dir, () => [flightService.activePath]),
+    layouts: new LayoutStore(join(app.getPath('userData'), 'layouts.json')),
     telemetry: send,
     window: () => mainWindow,
   })

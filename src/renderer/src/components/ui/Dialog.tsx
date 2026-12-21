@@ -24,9 +24,14 @@ export function Dialog({
 
   useEffect(() => {
     if (!open || locked) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Captured, and marked handled, so Escape closes only the dialog and not what is behind it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      onClose()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
   }, [open, locked, onClose])
 
   if (!open) return null

@@ -40,14 +40,16 @@ src/
     flight/FlightService.ts  the flight being recorded: start, end, resume
     ipc.ts             request handlers for the renderer
     tiles.ts           tiles:// protocol, offline map tile cache
+    layouts/layoutFile.ts  layouts.json: the user's pages, export and import
   preload/index.ts     exposes the ipc.ts contract as window.api
   renderer/src/
     state/telemetry.ts the one store of received frames, shared by every page
     state/replay.ts    replay progress, as the main process reports it
     state/flight.ts    the active flight, as the main process reports it
-    routes.ts          the list of pages (sidebar and page switcher read it)
+    routes.ts          the fixed pages: Flights, Debug, Settings
     lib/settings.ts    persisted settings (serial port, baud rate)
-    pages/             Tracking, Map, Raw, Flights, Settings
+    pages/dashboard/   user pages: panels on a grid, saved to layouts.json
+    pages/             the fixed pages
     components/        shell (Sidebar, StatusBar), ui/, charts/
 ```
 
@@ -69,7 +71,7 @@ for replays.
 ### Common changes
 
 - **New telemetry field:** add an entry to `PACKET_FIELDS` in
-  `src/shared/packet.ts`. The `Packet` type, the decoder and the Raw page follow.
+  `src/shared/packet.ts`. The `Packet` type, the decoder and the Debug page follow.
   Mirror it in `decode_payload()` in `scripts/parser.py` for the export scripts.
 - **New page:** create it under `src/renderer/src/pages/` and add it to `ROUTES`
   in `src/renderer/src/routes.ts`.
@@ -87,6 +89,12 @@ them, and exports any of them to CSV for analysis.
 
 The other files in `data/` (`reperix_packets.db`, `packets.db`, the CSVs) are
 from before flights existed. The app doesn't open them.
+
+## Pages
+
+The sidebar's own pages are kept in `layouts.json` in the user data folder.
+Settings → Pages exports and imports them, and a page's right-click menu exports
+one page. The format is in [docs/layout-format.md](docs/layout-format.md).
 
 ## Scripts (deprecated)
 

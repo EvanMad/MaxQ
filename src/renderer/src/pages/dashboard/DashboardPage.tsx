@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { LayoutGrid, Plus, Settings2, X } from 'lucide-react'
-import { Dialog, buttonStyles } from '@/components/ui/Dialog'
+import { LayoutGrid, Plus, Settings2, Trash2, X } from 'lucide-react'
+import { buttonStyles } from '@/components/ui/Dialog'
 import { useFrames } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 import { Grid } from './Grid'
-import { dashboard, usePanels, type PanelItem } from './dashboard'
+import { PAGE_ICONS, PAGE_NAME_MAX, dashboards, type Dashboard, type PageIcon, type PanelItem } from './store'
 import { PANEL_TYPES, panelType, type PanelKind } from './panels'
 
 /** Closes a popover on a click outside it or on Escape. */
@@ -28,42 +28,70 @@ function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, clo
 
 const iconButton =
   'flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground'
+const barButton = 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm hover:bg-accent'
 
-export default function TrackingPage() {
+/**
+ * A page of panels the user arranges. Edit mode is held by the app, so the
+ * sidebar can open a page for editing; `focusName` selects the name field, as
+ * for a page just made.
+ */
+export default function DashboardPage({
+  page,
+  editing,
+  onEditingChange,
+  focusName = false,
+  onDelete,
+}: {
+  page: Dashboard
+  editing: boolean
+  onEditingChange: (editing: boolean) => void
+  focusName?: boolean
+  onDelete: () => void
+}) {
   const frames = useFrames()
-  const panels = usePanels()
-  const [editing, setEditing] = useState(false)
-  const [resetting, setResetting] = useState(false)
+  const id = page.id
+
+  function stopEditing() {
+    onEditingChange(false)
+    dashboards.finishEditing(id)
+  }
 
   useEffect(() => {
-    if (!editing || resetting) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && setEditing(false)
+    if (!editing) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return // handled by a popover or dialog
+      onEditingChange(false)
+      dashboards.finishEditing(id)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [editing, resetting])
+  }, [editing, id, onEditingChange])
+
+  // Leaving the page mid-edit still tidies the name.
+  useEffect(() => () => dashboards.finishEditing(id), [id])
 
   function add(kind: PanelKind) {
-    const id = dashboard.add(kind)
+    const panelId = dashboards.addPanel(id, kind)
     requestAnimationFrame(() =>
-      document.querySelector(`[data-panel="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+      document.querySelector(`[data-panel="${panelId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
     )
   }
 
   return (
     <div className="relative h-full">
       <Grid
-        items={panels}
+        items={page.panels}
         editing={editing}
         minSize={p => panelType(p.kind).min}
-        onChange={dashboard.set}
+        onChange={panels => dashboards.setPanels(id, panels)}
         renderItem={p => panelType(p.kind).render(frames, p.config)}
-        renderControls={p => <PanelControls panel={p} />}
+        renderControls={p => <PanelControls pageId={id} panel={p} />}
       />
 
-      {panels.length === 0 && !editing && (
+      {page.panels.length === 0 && !editing && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
           <p className="text-sm text-muted-foreground">No panels</p>
-          <button className={buttonStyles.outline} onClick={() => setEditing(true)}>
+          <button className={buttonStyles.outline} onClick={() => onEditingChange(true)}>
             <Plus className="h-4 w-4" /> Add panels
           </button>
         </div>
@@ -71,47 +99,74 @@ export default function TrackingPage() {
 
       {editing ? (
         <div className="absolute bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-lg">
+          <IconMenu icon={page.icon} onPick={icon => dashboards.setIcon(id, icon)} />
+          <input
+            value={page.name}
+            onChange={e => dashboards.rename(id, e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+            autoFocus={focusName}
+            onFocus={e => focusName && e.currentTarget.select()}
+            maxLength={PAGE_NAME_MAX}
+            aria-label="Page name"
+            placeholder="Page name"
+            className="w-36 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <div className="mx-1 h-5 w-px bg-border" />
           <AddMenu onAdd={add} />
-          <button
-            className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-            onClick={() => setResetting(true)}
-          >
-            Reset
+          <button className={cn(barButton, 'text-muted-foreground hover:text-destructive')} onClick={onDelete} title="Delete page" aria-label="Delete page">
+            <Trash2 className="h-4 w-4" />
           </button>
-          <button
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
-            onClick={() => setEditing(false)}
-          >
+          <button className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90" onClick={stopEditing}>
             Done
           </button>
         </div>
       ) : (
-        panels.length > 0 && (
+        page.panels.length > 0 && (
           <button
             className={cn(iconButton, 'absolute bottom-2 right-2 z-50 opacity-60 hover:opacity-100')}
-            onClick={() => setEditing(true)}
-            title="Edit layout"
-            aria-label="Edit layout"
+            onClick={() => onEditingChange(true)}
+            title="Edit page"
+            aria-label="Edit page"
           >
             <LayoutGrid className="h-3.5 w-3.5" />
           </button>
         )
       )}
+    </div>
+  )
+}
 
-      <Dialog open={resetting} onClose={() => setResetting(false)} title="Reset layout?">
-        <div className="flex justify-end gap-2">
-          <button className={buttonStyles.outline} onClick={() => setResetting(false)}>Cancel</button>
-          <button
-            className={buttonStyles.primary}
-            onClick={() => {
-              dashboard.reset()
-              setResetting(false)
-            }}
-          >
-            Reset
-          </button>
+function IconMenu({ icon, onPick }: { icon: PageIcon; onPick: (icon: PageIcon) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useDismiss(open, ref, () => setOpen(false))
+  const Current = PAGE_ICONS[icon]
+
+  return (
+    <div ref={ref} className="relative">
+      <button className={cn(barButton, 'px-2')} onClick={() => setOpen(o => !o)} title="Icon" aria-label="Icon" aria-expanded={open}>
+        <Current className="h-4 w-4" />
+      </button>
+      {open && (
+        <div className="absolute bottom-full left-0 mb-2 grid grid-cols-[repeat(4,2rem)] gap-1 rounded-lg border border-border bg-popover p-1.5 shadow-lg">
+          {(Object.keys(PAGE_ICONS) as PageIcon[]).map(key => {
+            const Icon = PAGE_ICONS[key]
+            return (
+              <button
+                key={key}
+                className={cn('flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent', key === icon && 'bg-accent')}
+                onClick={() => {
+                  onPick(key)
+                  setOpen(false)
+                }}
+                aria-label={key}
+              >
+                <Icon className="h-4 w-4" />
+              </button>
+            )
+          })}
         </div>
-      </Dialog>
+      )}
     </div>
   )
 }
@@ -123,11 +178,7 @@ function AddMenu({ onAdd }: { onAdd: (kind: PanelKind) => void }) {
 
   return (
     <div ref={ref} className="relative">
-      <button
-        className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium hover:bg-accent"
-        onClick={() => setOpen(o => !o)}
-        aria-expanded={open}
-      >
+      <button className={cn(barButton, 'font-medium')} onClick={() => setOpen(o => !o)} aria-expanded={open}>
         <Plus className="h-4 w-4" /> Add panel
       </button>
       {open && (
@@ -153,7 +204,7 @@ function AddMenu({ onAdd }: { onAdd: (kind: PanelKind) => void }) {
   )
 }
 
-function PanelControls({ panel }: { panel: PanelItem }) {
+function PanelControls({ pageId, panel }: { pageId: string; panel: PanelItem }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, ref, () => setOpen(false))
@@ -171,7 +222,7 @@ function PanelControls({ panel }: { panel: PanelItem }) {
           <Settings2 className="h-3.5 w-3.5" />
         </button>
       )}
-      <button className={iconButton} onClick={() => dashboard.remove(panel.id)} title="Remove" aria-label="Remove">
+      <button className={iconButton} onClick={() => dashboards.removePanel(pageId, panel.id)} title="Remove" aria-label="Remove">
         <X className="h-3.5 w-3.5" />
       </button>
       {open && (
@@ -181,7 +232,7 @@ function PanelControls({ panel }: { panel: PanelItem }) {
               {o.label}
               <select
                 value={panel.config[o.key]}
-                onChange={e => dashboard.configure(panel.id, o.key, e.target.value)}
+                onChange={e => dashboards.configurePanel(pageId, panel.id, o.key, e.target.value)}
                 className="rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 {o.choices.map(c => (

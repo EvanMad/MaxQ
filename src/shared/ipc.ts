@@ -30,6 +30,12 @@ export const IPC = {
   replayClose:    'replay:close',
   replayGetState: 'replay:get-state',
   replayState:    'replay:state',
+
+  /** Answered synchronously: the renderer needs the pages before its first render. */
+  layoutsLoad:   'layouts:load',
+  layoutsSave:   'layouts:save',
+  layoutsExport: 'layouts:export',
+  layoutsImport: 'layouts:import',
 } as const
 
 /** How many recent frames the renderer keeps on screen. */
@@ -152,8 +158,24 @@ export interface RecordingInfo {
   error: string | null
 }
 
-/** `error` is absent when the user cancelled the save dialog. */
-export type CsvExportResult = { ok: true; path: string } | { ok: false; error?: string }
+/** Saving a file the user picks. `error` is absent when they cancelled the dialog. */
+export type SaveFileResult = { ok: true; path: string } | { ok: false; error?: string }
+export type CsvExportResult = SaveFileResult
+
+/**
+ * The user's pages as stored in layouts.json. Each page is left as JSON here;
+ * the renderer checks it. Null when there is no file yet or it couldn't be
+ * used, and `error` says why.
+ */
+export interface LayoutsLoadResult {
+  pages: unknown[] | null
+  error?: string
+}
+
+export type LayoutsSaveResult = { ok: true } | { ok: false; error: string }
+
+/** Pages read from a file the user picked. `error` is absent when they cancelled. */
+export type LayoutsImportResult = { ok: true; pages: unknown[]; file: string } | { ok: false; error?: string }
 
 export interface RecordingLibraryListing {
   /** The folder listed. */
@@ -189,6 +211,18 @@ export interface GseApi {
     exportCsv(file: string): Promise<CsvExportResult>
     /** Opens the folder in Finder / Explorer. */
     showFolder(): Promise<void>
+  }
+
+  /** The user's pages, kept in layouts.json in the user data folder. See docs/layout-format.md. */
+  layouts: {
+    /** Synchronous, for startup. */
+    load(): LayoutsLoadResult
+    /** Replaces the file with these pages. */
+    save(pages: unknown[]): Promise<LayoutsSaveResult>
+    /** Asks where to save, then writes these pages as a layout file. `name` suggests the file name. */
+    export(pages: unknown[], name: string): Promise<SaveFileResult>
+    /** Asks for a layout file and returns its pages. */
+    import(): Promise<LayoutsImportResult>
   }
 
   replay: {

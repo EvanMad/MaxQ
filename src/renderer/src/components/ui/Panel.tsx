@@ -9,7 +9,7 @@ export function SectionLabel({ children, className }: { children: React.ReactNod
   )
 }
 
-/** A titled card that fills its cell on the Tracking grid. */
+/** A titled card that fills its cell on a page grid. */
 export function Panel({
   title,
   aside,
@@ -27,7 +27,7 @@ export function Panel({
       <div className="mb-2 flex min-w-0 items-center gap-2">
         <SectionLabel className="truncate">{title}</SectionLabel>
         {aside && (
-          // Hidden while the Tracking grid is being edited, where the panel's edit buttons sit.
+          // Hidden while the page is being edited, where the panel's edit buttons sit.
           <div className="ml-auto truncate font-mono text-xs text-muted-foreground group-data-[editing]/grid:invisible">{aside}</div>
         )}
       </div>

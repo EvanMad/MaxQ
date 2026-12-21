@@ -1,18 +1,23 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { mkdir, writeFile } from 'fs/promises'
-import { join } from 'path'
+import { basename, join } from 'path'
 import {
   IPC,
   type ConnectResult,
   type CsvExportResult,
   type FlightStartResult,
+  type LayoutsImportResult,
+  type LayoutsLoadResult,
+  type LayoutsSaveResult,
   type NewFlight,
   RECORDING_EXTENSION,
   type RecordingLibraryListing,
   type ReplayLoadResult,
+  type SaveFileResult,
   type TelemetryEvent,
 } from '@shared/ipc'
 import type { FlightService } from './flight/FlightService'
+import { readLayoutFile, writeLayoutFile, type LayoutStore } from './layouts/layoutFile'
 import type { RecordingLibrary } from './replay/library'
 import { loadRecording } from './replay/recording'
 import { recordingToCsv } from './rpd/csv'
@@ -22,12 +27,20 @@ import { SerialService } from './serial/SerialService'
 
 const MAX_FRAMES_PER_REQUEST = 10_000
 
+/** A name the renderer suggests, made safe as a file name. */
+function fileStem(name: unknown): string {
+  const stem = typeof name === 'string' ? name.replace(/[\x00-\x1f/\\:*?"<>|]+/g, ' ').trim().slice(0, 60) : ''
+  return stem || 'Pages'
+}
+
 export interface IpcDeps {
   serial: SerialService
   flights: FlightService
   replay: ReplayService
   /** The recordings folder: flights are created there, the Flights page lists it, the file dialog opens there. */
   library: RecordingLibrary
+  /** The user's pages (layouts.json). */
+  layouts: LayoutStore
   /** Sends an event down the telemetry channel. */
   telemetry(event: TelemetryEvent): void
   window(): BrowserWindow | null
@@ -41,7 +54,7 @@ export interface IpcDeps {
  * no flight (nothing recorded, radio can't connect); a flight (radio frames
  * saved into it); or a replay (screens fed from a recording, radio locked).
  */
-export function registerIpcHandlers({ serial, flights, replay, library, telemetry, window }: IpcDeps): void {
+export function registerIpcHandlers({ serial, flights, replay, library, layouts, telemetry, window }: IpcDeps): void {
   /** Only a file name the library lists, so the renderer can't name a path elsewhere. */
   const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
   const NOT_IN_LIBRARY = 'Recording not found'
@@ -133,6 +146,58 @@ export function registerIpcHandlers({ serial, flights, replay, library, telemetr
   ipcMain.handle(IPC.libraryShowFolder, async () => {
     await mkdir(library.dir, { recursive: true })
     await shell.openPath(library.dir)
+  })
+
+  // ── Layouts ────────────────────────────────────────────────────────────────
+
+  // Read fresh each time, so reloading the window shows what was last saved.
+  ipcMain.on(IPC.layoutsLoad, e => {
+    e.returnValue = layouts.load() satisfies LayoutsLoadResult
+  })
+
+  ipcMain.handle(IPC.layoutsSave, (_e, pages: unknown): LayoutsSaveResult => {
+    try {
+      layouts.save(pages)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle(IPC.layoutsExport, async (_e, pages: unknown, name: unknown): Promise<SaveFileResult> => {
+    if (!Array.isArray(pages)) return { ok: false, error: 'Invalid pages' }
+    const options: Electron.SaveDialogOptions = {
+      title: 'Export pages',
+      defaultPath: join(app.getPath('downloads'), `${fileStem(name)}.json`),
+      filters: [{ name: 'Layouts', extensions: ['json'] }],
+    }
+    const win = window()
+    const target = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (target.canceled || !target.filePath) return { ok: false }
+    try {
+      writeLayoutFile(target.filePath, pages)
+      return { ok: true, path: target.filePath }
+    } catch (err) {
+      return { ok: false, error: `Couldn't save: ${(err as Error).message}` }
+    }
+  })
+
+  ipcMain.handle(IPC.layoutsImport, async (): Promise<LayoutsImportResult> => {
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import pages',
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile'],
+      filters: [{ name: 'Layouts', extensions: ['json'] }],
+    }
+    const win = window()
+    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    const file = picked.filePaths[0]
+    if (picked.canceled || !file) return { ok: false }
+    try {
+      return { ok: true, pages: readLayoutFile(file), file: basename(file) }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
   })
 
   // ── Replay ─────────────────────────────────────────────────────────────────

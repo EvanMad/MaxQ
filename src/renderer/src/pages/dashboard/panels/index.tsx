@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import {
-  ArrowUpFromLine, Compass, Gauge, Hash, LineChart, Map, RotateCcw, ScrollText, type LucideIcon,
+  ArrowUpFromLine, Compass, Gauge, Hash, LineChart, Map, RotateCcw, Satellite, ScrollText, type LucideIcon,
 } from 'lucide-react'
 import type { ParsedFrame } from '@/state/telemetry'
 import type { Size } from '../layout'
@@ -11,6 +11,7 @@ import { RollPanel } from './RollPanel'
 import { AnglePanel } from './AnglePanel'
 import { MapPanel } from './MapPanel'
 import { PacketPanel } from './PacketPanel'
+import { GpsPanel } from './GpsPanel'
 
 /** A setting a panel offers while the layout is being edited. Values are strings so layouts save as plain JSON. */
 export interface PanelOption {
@@ -44,7 +45,7 @@ const agl = seriesByKey('agl')
 const accel = seriesByKey('accel')
 
 /**
- * Every kind of panel the Tracking page can show. Saved layouts refer to these
+ * Every kind of panel a page can show. Saved layouts refer to these
  * by key, so keep the keys stable. To add a kind, add an entry here.
  */
 export const PANEL_TYPES = {
@@ -98,6 +99,10 @@ export const PANEL_TYPES = {
       },
     ],
     render: (frames, c) => <MapPanel frames={frames} pings={Number(c.trail)} follow={c.follow === 'on'} />,
+  },
+  gps: {
+    label: 'GPS', icon: Satellite, size: { w: 3, h: 6 }, min: { w: 2, h: 4 },
+    render: frames => <GpsPanel frames={frames} />,
   },
   packet: {
     label: 'Packet', icon: ScrollText, size: { w: 4, h: 8 }, min: { w: 3, h: 4 },

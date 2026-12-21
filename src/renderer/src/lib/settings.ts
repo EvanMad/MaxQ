@@ -6,6 +6,8 @@ const SETTINGS = {
   baudRate:   { key: 'baud-rate',   fallback: 115200 },
   /** CARTO Basemaps key, sent with map tile requests. */
   mapApiKey:  { key: 'map-api-key', fallback: '' },
+  /** The order of the fixed pages at the bottom of the sidebar, by route id. */
+  sidebarOrder: { key: 'sidebar-order', fallback: [] as string[] },
 }
 
 type SettingName = keyof typeof SETTINGS

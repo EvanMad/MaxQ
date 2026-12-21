@@ -1,5 +1,5 @@
 /**
- * The Tracking grid's layout rules, kept free of React so they can be tested.
+ * The page grid's layout rules, kept free of React so they can be tested.
  *
  * Panels sit on a grid of COLS columns and as many rows as they need. A layout
  * is always settled: no two panels overlap, and each floats up until it meets

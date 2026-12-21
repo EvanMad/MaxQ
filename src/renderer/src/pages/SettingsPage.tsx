@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Eye, EyeOff, Moon, Sun, RefreshCw } from 'lucide-react'
+import { Download, Eye, EyeOff, Moon, Sun, RefreshCw, Upload } from 'lucide-react'
 import { useTheme } from '@/context/ThemeContext'
 import { BAUD_RATES, useSetting } from '@/lib/settings'
 import { cn } from '@/lib/utils'
+import { dashboards, pagesLoadProblem, usePages } from '@/pages/dashboard/store'
 
 export default function SettingsPage() {
   const { theme, toggleTheme } = useTheme()
@@ -114,6 +115,7 @@ export default function SettingsPage() {
         </section>
 
         <MapSettings />
+        <PageSettings />
       </div>
     </div>
   )
@@ -147,6 +149,52 @@ function MapSettings() {
             aria-label={visible ? 'Hide key' : 'Show key'}
           >
             {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+const outlineButton =
+  'inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50'
+
+/** Pages to and from layout files, e.g. to back them up or share a layout. */
+function PageSettings() {
+  const pages = usePages()
+  const [notice, setNotice] = useState<string | null>(pagesLoadProblem())
+
+  async function exportAll() {
+    const res = await dashboards.export()
+    if (res.ok) setNotice(`Saved ${res.path.split(/[\\/]/).pop()}`)
+    else if (res.error) setNotice(res.error)
+  }
+
+  async function importFile() {
+    const res = await window.api.layouts.import()
+    if (!res.ok) {
+      if (res.error) setNotice(res.error)
+      return
+    }
+    const n = dashboards.import(res.pages)
+    setNotice(n === 0 ? `No pages in ${res.file}` : `Added ${n} page${n === 1 ? '' : 's'}`)
+  }
+
+  return (
+    <section>
+      <h2 className="mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground">
+        Pages
+      </h2>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+        <p className="min-w-0 truncate text-sm text-muted-foreground" title={notice ?? undefined}>
+          {notice ?? `${pages.length} page${pages.length === 1 ? '' : 's'}`}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <button className={outlineButton} onClick={importFile}>
+            <Upload className="h-4 w-4" /> Import…
+          </button>
+          <button className={outlineButton} onClick={exportAll} disabled={pages.length === 0}>
+            <Download className="h-4 w-4" /> Export…
           </button>
         </div>
       </div>
