@@ -7,7 +7,7 @@ replay and export.
 ```
 src/        the Electron app (layout below)
 resources/  app icon
-scripts/    deprecated one-off Python tools, kept for reference
+scripts/    dev tools for screenshots and PRs, plus deprecated Python tools
 data/       recordings: one .rpd file per flight (plus older logs)
 docs/       rpd-format.md, the recording format specification
 ```
@@ -98,9 +98,16 @@ The sidebar's own pages are kept in `layouts.json` in the user data folder.
 Settings → Pages exports and imports them, and a page's right-click menu exports
 one page. The format is in [docs/layout-format.md](docs/layout-format.md).
 
+## Dev tools
+
+- `scripts/gui.mjs` drives the built app for screenshots, GIFs (needs ffmpeg) and
+  checks, in a throwaway profile. Usage is at the top of the file.
+- `scripts/pr-media.sh` uploads images for a PR description to the `pr-assets`
+  branch, which is never merged.
+
 ## Scripts (deprecated)
 
-`scripts/` holds one-off Python tools written early on to turn the first
+The Python files in `scripts/` are one-off tools written early on to turn the first
 recordings into particular outputs. They read the old `packets.db` layout, not
 `.rpd`, and are kept for reference only. For analysis, use **Export CSV** on the
 Flights page, or read the `.rpd` file directly as the spec shows.
