@@ -35,12 +35,17 @@ const lngLat = (f: PositionedFrame): [number, number] => [f.position.lng, f.posi
 
 function tooltip(f: PositionedFrame): HTMLElement {
   const el = document.createElement('div')
+  const { altitude, sats } = f.values
+  const notes = [
+    altitude != null && `Alt ${altitude} m`,
+    !hasFix(f) ? 'estimated, no GPS fix' : sats != null ? `${sats} sats` : 'GPS fix',
+  ].filter(Boolean)
   const time = document.createElement('b')
   time.textContent = f.timestamp
   el.append(
     time,
     `\n${f.position.lat.toFixed(6)}, ${f.position.lng.toFixed(6)}`,
-    `\nAlt ${f.packet.altitude} m · ${hasFix(f) ? `${f.packet.gpsSats} sats` : 'estimated, no GPS fix'}`,
+    `\n${notes.join(' · ')}`,
   )
   return el
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ParsedFrame } from '@/state/telemetry'
-import { SERIES, formatValue, frameTimes, latestValue, recent, seriesByKey } from './series'
+import { SERIES, formatValue, frameTimes, latestValue, recent, seriesByKey, valueOf } from './series'
 
 const frame = (id: number, timestamp: string): ParsedFrame =>
-  ({ id, timestamp, packet: {} as ParsedFrame['packet'], rssi: -90, snr: null, rawHex: '' })
+  ({ id, timestamp, values: { rssi: -90, snr: null } }) as unknown as ParsedFrame
 
 describe('frameTimes', () => {
   it('reads HH:MM:SS.mmm as seconds', () => {
@@ -36,10 +36,10 @@ describe('series', () => {
   it('format with their digits, and a dash for no value', () => {
     expect(formatValue(seriesByKey('battery'), 3.7)).toBe((3.7).toLocaleString(undefined, { minimumFractionDigits: 2 }))
     expect(formatValue(seriesByKey('snr'), null)).toBe('—')
-    expect(seriesByKey('rssi').get(frame(1, '00:00:00.000'))).toBe(-90)
+    expect(valueOf(seriesByKey('rssi'), frame(1, '00:00:00.000'))).toBe(-90)
   })
   it('hold the last value sent only when intermittent', () => {
-    const f = (maxSpeed: number | null, rssi: number | null) => ({ packet: { maxSpeed }, rssi }) as ParsedFrame
+    const f = (maxSpeed: number | null, rssi: number | null) => ({ values: { maxSpeed, rssi } }) as unknown as ParsedFrame
     const frames = [f(754, -90), f(818, -91), f(null, null)]
     expect(latestValue(seriesByKey('maxSpeed'), frames)).toBe(818)
     expect(latestValue(seriesByKey('rssi'), frames)).toBeNull()

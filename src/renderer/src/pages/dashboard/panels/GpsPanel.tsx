@@ -10,15 +10,14 @@ export function GpsPanel({ frames }: { frames: readonly ParsedFrame[] }) {
   const { since } = useFreshness()
   const fix = useMemo(() => frames.findLast(hasFix), [frames])
   const newest = frames.at(-1)
-  const latest = newest?.packet
   const rows: [string, string][] = [
     ['Lat', fix ? `${fix.position.lat.toFixed(6)}°` : '—'],
     ['Lon', fix ? `${fix.position.lng.toFixed(6)}°` : '—'],
-    ['Alt', fix ? `${fix.packet.altitude.toLocaleString()} m` : '—'],
+    ['Alt', fix?.values.altitude != null ? `${fix.values.altitude.toLocaleString()} m` : '—'],
     ['Fix age', fix ? formatLength(since(fix.timestamp)) : '—'],
-    ['State', latest ? String(latest.gpsState) : '—'],
-    ['Satellites', latest ? String(latest.gpsSats) : '—'],
-    ['HDOP', latest ? String(latest.gpsHdop) : '—'],
+    ['State', newest?.gpsState ?? '—'],
+    ['Satellites', String(newest?.values.sats ?? '—')],
+    ['HDOP', String(newest?.values.hdop ?? '—')],
   ]
 
   return (

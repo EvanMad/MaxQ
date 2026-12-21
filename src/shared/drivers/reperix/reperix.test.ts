@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Packet } from './packet'
-import { reperixPosition } from './reperix'
+import { reperixPosition } from '.'
 
 const packet = (gpsState: number, gpsSats: number, gpsLat = 58.6, gpsLng = -4.9) => ({ gpsLat, gpsLng, gpsState, gpsSats }) as Packet
 

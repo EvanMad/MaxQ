@@ -1,5 +1,5 @@
+import type { Driver } from '@shared/drivers'
 import type { FrameRow } from '@shared/ipc'
-import { PAYLOAD_MIN_BYTES } from '@shared/packet'
 
 /**
  * Working with recorded frames' times. Pure functions, no file access, so
@@ -45,9 +45,9 @@ export function playbackOffsets(frames: readonly Pick<FrameRow, 'ts'>[]): number
   return offsets
 }
 
-/** True if the hex is a whole number of bytes and long enough to decode. */
-export function isPlayableHex(hex: string): boolean {
-  return hex.length >= PAYLOAD_MIN_BYTES * 2 && hex.length % 2 === 0 && HEX_RE.test(hex)
+/** True if the hex is a whole number of bytes and long enough for the driver to decode. */
+export function isPlayableHex(hex: string, driver: Driver): boolean {
+  return hex.length >= driver.minPayloadBytes * 2 && hex.length % 2 === 0 && HEX_RE.test(hex)
 }
 
 /** Frames earlier than this before the flight's start are taken as being from the next day. */

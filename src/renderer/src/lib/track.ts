@@ -1,4 +1,4 @@
-import type { Position } from '@shared/device'
+import type { Position } from '@shared/drivers'
 import type { ParsedFrame } from '@/state/telemetry'
 
 /** The rocket's track over the ground: which positions are real, and how to draw them. Pure, so it can be tested. */

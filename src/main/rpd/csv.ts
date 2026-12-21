@@ -1,5 +1,6 @@
+import { DEFAULT_DRIVER } from '@shared/drivers'
+import { hexToBytes } from '@shared/hex'
 import type { FlightMeta, FrameRow } from '@shared/ipc'
-import { PACKET_FIELDS, PEAK_KEYS, decodePayload, hexToBytes } from '@shared/packet'
 import { receivedAtTimes } from '../replay/timeline'
 
 /**
@@ -10,9 +11,7 @@ import { receivedAtTimes } from '../replay/timeline'
  *   received_at  UTC receive time, ISO 8601
  *   t_s          seconds since the first frame
  *   rssi, snr    radio link quality at the ground station (dBm, dB)
- *   uid … sysstate   decoded payload fields, in src/shared/packet.ts units
- *   maxAltitude, maxSpeed, maxAccel   the tracker's own maximums; each packet carries one, the others are blank
- *   message      other text sent in place of a maximum
+ *   …            the packet's fields, as its driver lists them; blank when a packet doesn't carry one
  *   raw_hex      the payload as received
  */
 export const CSV_COLUMNS = [
@@ -21,11 +20,9 @@ export const CSV_COLUMNS = [
   't_s',
   'rssi',
   'snr',
-  ...PACKET_FIELDS.map(f => f.key),
-  ...PEAK_KEYS,
-  'message',
+  ...DEFAULT_DRIVER.csvFields,
   'raw_hex',
-] as const
+]
 
 const NEWLINE = '\r\n' // RFC 4180, and what spreadsheets expect
 
@@ -45,7 +42,7 @@ export function recordingToCsv(flight: FlightMeta, frames: readonly FrameRow[]):
 
   const lines = [CSV_COLUMNS.join(',')]
   frames.forEach((f, i) => {
-    const packet = decodePayload(hexToBytes(f.raw_hex))
+    const { fields } = DEFAULT_DRIVER.decode(hexToBytes(f.raw_hex))
     const at = times[i]
     const t = at !== null && origin !== null ? (Date.parse(at) - origin) / 1000 : null
     lines.push(
@@ -55,9 +52,7 @@ export function recordingToCsv(flight: FlightMeta, frames: readonly FrameRow[]):
         t,
         f.rssi,
         f.snr,
-        ...PACKET_FIELDS.map(field => packet[field.key]),
-        ...PEAK_KEYS.map(k => packet[k]),
-        packet.message,
+        ...DEFAULT_DRIVER.csvFields.map(key => fields[key] ?? null),
         f.raw_hex,
       ]
         .map(cell)

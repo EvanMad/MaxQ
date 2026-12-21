@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import { closeSync, openSync } from 'fs'
 import { basename } from 'path'
+import { DEFAULT_DRIVER } from '@shared/drivers'
 import type { FlightMeta, FrameRow } from '@shared/ipc'
 import { isPlayableHex } from '../replay/timeline'
 
@@ -96,7 +97,7 @@ export function readRpd(file: string): RpdContents {
   return withReadOnly(file, (db, name) => {
     const flight = check(db, name)
     const rows = db.prepare('SELECT id, ts, raw_hex, rssi, snr FROM frames ORDER BY id').all() as FrameRow[]
-    return { flight, frames: rows.filter(r => isPlayableHex(r.raw_hex)) }
+    return { flight, frames: rows.filter(r => isPlayableHex(r.raw_hex, DEFAULT_DRIVER)) }
   })
 }
 

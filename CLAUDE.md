@@ -36,7 +36,7 @@ Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if
 ## Principles
 
 - Show what really happened. Never hide, smooth or shorten flight data, and never let old or estimated values look live.
-- Tracker-specific knowledge stays in that tracker's module (`src/shared/reperix.ts`), behind `src/shared/device.ts`. UI code doesn't interpret raw packets.
+- Knowledge of one flight computer stays in its driver (`src/shared/drivers/`), behind `driver.ts`. UI code doesn't interpret raw packets.
 - Flight data belongs in panels on layout pages. The top bar is for app state: recording, replay, link.
 - Losing data is the worst bug. Save frames before anything else, and never overwrite a recording.
 - Protocol facts are reverse-engineered: check them against `data/*.rpd`, and note the evidence in a comment.

@@ -1,6 +1,6 @@
 import { SerialPort } from 'serialport'
+import type { Driver, StreamEvent, StreamSplitter } from '@shared/drivers'
 import type { ConnectResult } from '@shared/ipc'
-import { FrameDecoder, type FramingEvent } from './framing'
 
 export interface SerialHandlers {
   onFrame(hex: string, rssi: number | null, snr: number | null): void
@@ -10,8 +10,6 @@ export interface SerialHandlers {
   onUnexpectedClose(): void
 }
 
-/** Tells the ground station to begin streaming telemetry. */
-const START_COMMAND = 'start101Reperix\n'
 /** Give the device time to settle after opening before sending the start command. */
 const START_DELAY_MS = 300
 /** After this long without data, a frame still waiting for its end is taken as it is. */
@@ -22,9 +20,14 @@ export class SerialService {
   private port: SerialPort | null = null
   private startTimer: ReturnType<typeof setTimeout> | undefined
   private quietTimer: ReturnType<typeof setTimeout> | undefined
-  private decoder = new FrameDecoder()
+  private splitter: StreamSplitter
 
-  constructor(private readonly handlers: SerialHandlers) {}
+  constructor(
+    private readonly driver: Driver,
+    private readonly handlers: SerialHandlers,
+  ) {
+    this.splitter = driver.createSplitter()
+  }
 
   /** True from a successful connect() until the port closes. */
   get connected(): boolean {
@@ -47,11 +50,11 @@ export class SerialService {
     }
 
     this.port = sp
-    this.decoder = new FrameDecoder()
+    this.splitter = this.driver.createSplitter()
 
     sp.on('data', (chunk: Buffer) => {
       if (this.port !== sp) return // disconnecting; drop the rest
-      this.emit(this.decoder.push(chunk.toString('ascii')))
+      this.emit(this.splitter.push(chunk.toString('ascii')))
       clearTimeout(this.quietTimer)
       this.quietTimer = setTimeout(() => this.flush(), QUIET_MS)
     })
@@ -71,7 +74,7 @@ export class SerialService {
     })
 
     this.startTimer = setTimeout(() => {
-      if (sp.isOpen) sp.write(START_COMMAND)
+      if (sp.isOpen) sp.write(this.driver.startCommand)
     }, START_DELAY_MS)
 
     return { ok: true }
@@ -86,17 +89,17 @@ export class SerialService {
     if (sp?.isOpen) await new Promise<void>(resolve => sp.close(() => resolve()))
   }
 
-  private emit(events: FramingEvent[]): void {
+  private emit(events: StreamEvent[]): void {
     for (const ev of events) {
       if (ev.kind === 'frame') this.handlers.onFrame(ev.hex, ev.rssi, ev.snr)
       else this.handlers.onStatus(ev.token)
     }
   }
 
-  /** Emits a frame still waiting in the decoder. */
+  /** Emits a frame still waiting in the splitter. */
   private flush(): void {
     clearTimeout(this.quietTimer)
-    if (this.port) this.emit(this.decoder.flush())
+    if (this.port) this.emit(this.splitter.flush())
   }
 }
 
