@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import {
-  ArrowUpFromLine, Compass, Gauge, Hash, LineChart, Map, Rocket, RotateCcw, Satellite, ScrollText, type LucideIcon,
+  ArrowUpFromLine, Compass, Flame, Gauge, Hash, LineChart, Map, Rocket, RotateCcw, Satellite, ScrollText, type LucideIcon,
 } from 'lucide-react'
-import type { ParsedFrame } from '@/state/telemetry'
+import type { Driver } from '@shared/drivers'
+import type { DeviceData } from '@/state/telemetry'
 import type { Size } from '../layout'
 import { SERIES, WINDOWS, formatValue, latestValue, seriesByKey, valueOf, type Series } from '../series'
+import { ComparePanel } from './ComparePanel'
+import { PyroPanel } from './PyroPanel'
 import { SeriesPanel } from './SeriesPanel'
 import { ValuePanel } from './ValuePanel'
 import { StagePanel } from './StagePanel'
@@ -29,8 +32,23 @@ export interface PanelType {
   size: Size
   min: Size
   options?: readonly PanelOption[]
-  render: (frames: readonly ParsedFrame[], config: Readonly<Record<string, string>>) => ReactNode
+  /** Whether the flight computer sends what the panel shows. */
+  supports: (driver: Driver, config: Config) => boolean
+  /** It can show several devices at once, and does unless set to one. */
+  several?: boolean
+  /** `data` is one device's, or several's for a kind that can show them. Never empty. */
+  render: (data: readonly ColoredData[], config: Config) => ReactNode
 }
+
+type Config = Readonly<Record<string, string>>
+
+/** A device's data, with the colour that marks it where several are shown. */
+export interface ColoredData extends DeviceData {
+  color: string
+}
+
+const sends = (...keys: string[]) => (driver: Driver) => keys.some(key => driver.channels.some(c => c.key === key))
+const always = () => true
 
 const FIELD: PanelOption = {
   key: 'field',
@@ -40,15 +58,22 @@ const FIELD: PanelOption = {
 }
 const WINDOW: PanelOption = { key: 'window', label: 'Time span', choices: WINDOWS, default: '120' }
 
-const altitude = seriesByKey('altitude')
-const speed = seriesByKey('speed')
-const agl = seriesByKey('agl')
-const accel = seriesByKey('accel')
-const maxAltitude = seriesByKey('maxAltitude')
-const maxSpeed = seriesByKey('maxSpeed')
+/** A value and the extra facts beside it, from whichever of them the flight computer sends. */
+function mainPanel({ driver, frames }: DeviceData, config: Config, key: string, maxKey: string, extra: string, extraLabel = '') {
+  const channel = (k: string) => driver.channels.find(c => c.key === k)
+  const series = seriesByKey(key)
+  const beside = channel(extra)
+  const max = channel(maxKey)
+  const latest = frames.at(-1)
+  const facts = latest && [
+    beside && `${extraLabel}${formatValue(beside, valueOf(beside, latest))} ${beside.unit}`,
+    max && `Max ${formatValue(max, peakSoFar(max, series, frames))} ${max.unit}`,
+  ].filter(Boolean).join(' · ')
+  return <SeriesPanel frames={frames} series={series} seconds={Number(config.window)} aside={facts} />
+}
 
-/** The tracker's maximum, or the current value if higher: each maximum is only sent every few packets. */
-function peakSoFar(max: Series, current: Series, frames: readonly ParsedFrame[]): number {
+/** The flight computer's maximum, or the current value if higher: each maximum is only sent every few packets. */
+function peakSoFar(max: Series, current: Series, frames: DeviceData['frames']): number {
   return Math.max(latestValue(max, frames) ?? -Infinity, latestValue(current, frames) ?? -Infinity)
 }
 
@@ -59,44 +84,54 @@ function peakSoFar(max: Series, current: Series, frames: readonly ParsedFrame[])
 export const PANEL_TYPES = {
   altitude: {
     label: 'Altitude', icon: ArrowUpFromLine, size: { w: 6, h: 6 }, min: { w: 3, h: 3 }, options: [WINDOW],
-    render: (frames, c) => {
-      const latest = frames.at(-1)
-      return (
-        <SeriesPanel frames={frames} series={altitude} seconds={Number(c.window)}
-          aside={latest && `AGL ${formatValue(agl, valueOf(agl, latest))} m · Max ${formatValue(maxAltitude, peakSoFar(maxAltitude, altitude, frames))} m`} />
-      )
-    },
+    supports: sends('altitude'),
+    render: ([d], c) => mainPanel(d, c, 'altitude', 'maxAltitude', 'agl', 'AGL '),
   },
   speed: {
     label: 'Speed', icon: Gauge, size: { w: 6, h: 6 }, min: { w: 3, h: 3 }, options: [WINDOW],
-    render: (frames, c) => {
-      const latest = frames.at(-1)
-      return (
-        <SeriesPanel frames={frames} series={speed} seconds={Number(c.window)}
-          aside={latest && `${formatValue(accel, valueOf(accel, latest))} m/s² · Max ${formatValue(maxSpeed, peakSoFar(maxSpeed, speed, frames))} m/s`} />
-      )
-    },
+    supports: sends('speed', 'verticalSpeed'),
+    // Whichever it sends, under its own name: they aren't the same thing.
+    render: ([d], c) =>
+      sends('speed')(d.driver)
+        ? mainPanel(d, c, 'speed', 'maxSpeed', 'accel')
+        : mainPanel(d, c, 'verticalSpeed', 'maxVerticalSpeed', 'accel'),
   },
   stage: {
     label: 'Flight stage', icon: Rocket, size: { w: 3, h: 3 }, min: { w: 2, h: 2 },
-    render: frames => <StagePanel frames={frames} />,
+    supports: always,
+    render: ([d]) => <StagePanel frames={d.frames} />,
   },
   roll: {
     label: 'Roll', icon: RotateCcw, size: { w: 3, h: 6 }, min: { w: 2, h: 4 },
-    render: frames => <RollPanel frames={frames} />,
+    supports: sends('roll'),
+    render: ([d]) => <RollPanel frames={d.frames} />,
   },
   angle: {
     label: 'Angle', icon: Compass, size: { w: 3, h: 6 }, min: { w: 2, h: 4 },
-    render: frames => <AnglePanel frames={frames} />,
+    supports: sends('angle'),
+    render: ([d]) => <AnglePanel frames={d.frames} />,
+  },
+  pyros: {
+    label: 'Pyros', icon: Flame, size: { w: 3, h: 4 }, min: { w: 2, h: 3 },
+    supports: driver => driver.channels.some(c => c.group === 'pyro'),
+    render: ([d]) => <PyroPanel data={d} />,
   },
   chart: {
     label: 'Chart', icon: LineChart, size: { w: 6, h: 5 }, min: { w: 3, h: 3 },
     options: [{ ...FIELD, default: 'rssi' }, WINDOW],
-    render: (frames, c) => <SeriesPanel frames={frames} series={seriesByKey(c.field)} seconds={Number(c.window)} />,
+    supports: (driver, c) => sends(c.field)(driver),
+    several: true,
+    render: (data, c) =>
+      data.length > 1 ? (
+        <ComparePanel data={data} series={seriesByKey(c.field)} seconds={Number(c.window)} />
+      ) : (
+        <SeriesPanel frames={data[0].frames} series={seriesByKey(c.field)} seconds={Number(c.window)} />
+      ),
   },
   value: {
     label: 'Value', icon: Hash, size: { w: 3, h: 3 }, min: { w: 2, h: 2 }, options: [FIELD],
-    render: (frames, c) => <ValuePanel frames={frames} series={seriesByKey(c.field)} />,
+    supports: (driver, c) => sends(c.field)(driver),
+    render: ([d], c) => <ValuePanel frames={d.frames} series={seriesByKey(c.field)} />,
   },
   map: {
     label: 'Map', icon: Map, size: { w: 6, h: 8 }, min: { w: 3, h: 4 },
@@ -111,15 +146,19 @@ export const PANEL_TYPES = {
         choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
       },
     ],
-    render: (frames, c) => <MapPanel frames={frames} limit={c.track === 'all' ? Infinity : Number(c.track)} follow={c.follow === 'on'} />,
+    supports: always,
+    several: true,
+    render: (data, c) => <MapPanel data={data} limit={c.track === 'all' ? Infinity : Number(c.track)} follow={c.follow === 'on'} />,
   },
   gps: {
     label: 'GPS', icon: Satellite, size: { w: 3, h: 6 }, min: { w: 2, h: 4 },
-    render: frames => <GpsPanel frames={frames} />,
+    supports: always,
+    render: ([d]) => <GpsPanel data={d} />,
   },
   packet: {
     label: 'Packet', icon: ScrollText, size: { w: 4, h: 8 }, min: { w: 3, h: 4 },
-    render: frames => <PacketPanel frames={frames} />,
+    supports: always,
+    render: ([d]) => <PacketPanel frames={d.frames} />,
   },
 } satisfies Record<string, PanelType>
 
@@ -142,4 +181,11 @@ export function panelConfig(kind: PanelKind, config: unknown): Record<string, st
     out[o.key] = typeof v === 'string' && o.choices.some(c => c.value === v) ? v : o.default
   }
   return out
+}
+
+/** The options to offer for a panel showing these flight computers: only values that one of them sends. */
+export function panelOptions(kind: PanelKind, drivers: readonly Driver[]): readonly PanelOption[] {
+  return (panelType(kind).options ?? []).map(o =>
+    o.key === FIELD.key ? { ...o, choices: o.choices.filter(c => drivers.some(sends(c.value))) } : o,
+  )
 }

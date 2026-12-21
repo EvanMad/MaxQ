@@ -11,6 +11,8 @@ export interface Channel {
   color: string
   /** What each value means, when they are states rather than amounts. */
   states?: Readonly<Record<number, string>>
+  /** Several that belong together, for the panel that shows them all. */
+  group?: 'pyro'
   /** Sent only in some packets, so the newest value may be a few packets old. */
   intermittent?: boolean
 }

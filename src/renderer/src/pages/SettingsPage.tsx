@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, Moon, Sun, Upload } from 'lucide-react'
 import { useTheme } from '@/context/ThemeContext'
+import { useDevices } from '@/state/devices'
 import { dashboards, pagesLoadProblem, usePages } from '@/pages/dashboard/store'
 
 export default function SettingsPage() {
@@ -45,6 +46,7 @@ const outlineButton =
 /** Pages to and from layout files, e.g. to back them up or share a layout. */
 function PageSettings() {
   const pages = usePages()
+  const devices = useDevices()
   const [notice, setNotice] = useState<string | null>(pagesLoadProblem())
 
   async function exportAll() {
@@ -59,7 +61,7 @@ function PageSettings() {
       if (res.error) setNotice(res.error)
       return
     }
-    const n = dashboards.import(res.pages)
+    const n = dashboards.import(res.pages, devices.map(d => d.id))
     setNotice(n === 0 ? `No pages in ${res.file}` : `Added ${n} page${n === 1 ? '' : 's'}`)
   }
 

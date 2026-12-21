@@ -61,6 +61,8 @@ src/
     routes.ts          the fixed pages: Flights, Devices, Maps, Debug, Settings
     lib/settings.ts    persisted settings
     pages/dashboard/   user pages: panels on a grid, saved to layouts.json
+      panelDevice.ts   which device's data a panel shows
+      panels/          the kinds of panel, and what each needs a device to send
     pages/             the fixed pages
     components/        shell (Sidebar, StatusBar), ui/, charts/
 ```
@@ -89,6 +91,8 @@ for replays.
 - **New flight computer:** write its driver in a folder under `src/shared/drivers/`
   and list it in `drivers/index.ts`. Use a standard channel only for a value that
   really means the same thing.
+- **New panel:** add a kind to `PANEL_TYPES` in `pages/dashboard/panels/index.tsx`.
+  `supports` says which flight computers can fill it.
 - **New page:** create it under `src/renderer/src/pages/` and add it to `ROUTES`
   in `src/renderer/src/routes.ts`.
 - **New main-process call:** add the channel and its type to `src/shared/ipc.ts`,

@@ -3,10 +3,10 @@ import { Panel, PanelWarning } from '@/components/ui/Panel'
 import { hasFix } from '@/lib/track'
 import { useFreshness } from '@/state/freshness'
 import { formatLength } from '@/state/replay'
-import type { ParsedFrame } from '@/state/telemetry'
+import type { DeviceData } from '@/state/telemetry'
 
 /** The last real GPS fix, never an estimated position, and the receiver's current state. */
-export function GpsPanel({ frames }: { frames: readonly ParsedFrame[] }) {
+export function GpsPanel({ data: { driver, frames } }: { data: DeviceData }) {
   const { since } = useFreshness()
   const fix = useMemo(() => frames.findLast(hasFix), [frames])
   const newest = frames.at(-1)
@@ -16,9 +16,10 @@ export function GpsPanel({ frames }: { frames: readonly ParsedFrame[] }) {
     ['Alt', fix?.values.altitude != null ? `${fix.values.altitude.toLocaleString()} m` : '—'],
     ['Fix age', fix ? formatLength(since(fix.timestamp)) : '—'],
     ['State', newest?.gpsState ?? '—'],
-    ['Satellites', String(newest?.values.sats ?? '—')],
-    ['HDOP', String(newest?.values.hdop ?? '—')],
   ]
+  const sends = (key: string) => driver.channels.some(c => c.key === key)
+  if (sends('sats')) rows.push(['Satellites', String(newest?.values.sats ?? '—')])
+  if (sends('hdop')) rows.push(['HDOP', String(newest?.values.hdop ?? '—')])
 
   return (
     <Panel

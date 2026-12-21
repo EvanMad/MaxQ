@@ -23,7 +23,8 @@ const ATTRIBUTION =
 
 /** Real fixes are filled; estimated positions are hollow. */
 const isEstimated: FilterSpecification = ['==', ['get', 'estimated'], true]
-const color = ['case', isEstimated, ESTIMATED, REAL] as unknown as string
+/** The device's own colour, when several are shown. */
+const color = ['coalesce', ['get', 'color'], ['case', isEstimated, ESTIMATED, REAL]] as unknown as string
 const fillOpacity = ['case', isEstimated, 0, 0.75] as unknown as number
 
 function trackLayers(source: string): LayerSpecification[] {
@@ -34,11 +35,11 @@ function trackLayers(source: string): LayerSpecification[] {
     {
       id: `${source}-line`, type: 'line', source, filter: line(false),
       layout: { 'line-join': 'round' },
-      paint: { 'line-color': REAL, 'line-width': 2.5, 'line-opacity': 0.6 },
+      paint: { 'line-color': color, 'line-width': 2.5, 'line-opacity': 0.6 },
     },
     {
       id: `${source}-line-estimated`, type: 'line', source, filter: line(true),
-      paint: { 'line-color': ESTIMATED, 'line-width': 2, 'line-opacity': 0.8, 'line-dasharray': [2, 2] },
+      paint: { 'line-color': color, 'line-width': 2, 'line-opacity': 0.8, 'line-dasharray': [2, 2] },
     },
     {
       id: `${source}-dots`, type: 'circle', source, filter: ['==', ['geometry-type'], 'Point'],

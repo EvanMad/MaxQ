@@ -28,6 +28,13 @@ describe('sanitizePanels', () => {
     expect(overlaps(out[0], out[1])).toBe(false)
   })
 
+  it("keeps the panel's device, but not one that isn't set up here when importing", () => {
+    expect(sanitizePanels([panel({ device: 'f1' })])).toEqual([panel({ device: 'f1' })])
+    expect(sanitizePanels([panel({ device: 7 })])[0]).not.toHaveProperty('device')
+    const [a, b] = sanitizePanels([panel({ device: 'f1' }), panel({ device: 'f2', y: 9 })], { freshIds: true, devices: ['f1'] })
+    expect([a.device, b.device]).toEqual(['f1', undefined])
+  })
+
   it('replaces duplicate ids, and every id when asked', () => {
     const dup = sanitizePanels([panel({ id: 'a' }), panel({ id: 'a', y: 9 })])
     expect(dup[0].id).toBe('a')

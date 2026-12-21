@@ -17,9 +17,9 @@ export function SeriesPanel({
   seconds: number
   aside?: React.ReactNode
 }) {
-  const chart = useMemo(() => {
+  const lines = useMemo(() => {
     const { frames: shown, times } = recent(frames, seconds)
-    return { times, values: shown.map(f => valueOf(series, f)), labels: shown.map(f => f.timestamp.slice(0, 8)) }
+    return [{ color: series.color, times, values: shown.map(f => valueOf(series, f)), labels: shown.map(f => f.timestamp.slice(0, 8)) }]
   }, [frames, seconds, series])
   const format = (v: number) => formatValue(series, v)
 
@@ -30,7 +30,7 @@ export function SeriesPanel({
         <span className="text-sm text-muted-foreground">{series.unit}</span>
       </div>
       <div className="-mx-1 -mb-1 mt-2 min-h-0 flex-1">
-        <TimeChart times={chart.times} values={chart.values} labels={chart.labels} color={series.color} digits={series.digits} format={format} />
+        <TimeChart lines={lines} digits={series.digits} format={format} />
       </div>
     </Panel>
   )

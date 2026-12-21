@@ -15,6 +15,8 @@ import { isPanelKind, panelConfig, panelType, type PanelKind } from './panels'
 export interface PanelItem extends Item {
   kind: PanelKind
   config: Record<string, string>
+  /** The id of the device it shows; none if it was never set to one. */
+  device?: string
 }
 
 /** A page the user builds from panels. Listed in the sidebar, in order. */
@@ -86,10 +88,12 @@ export function cleanName(v: unknown): string {
 export interface SanitizeOptions {
   /** Give every page and panel a new id, as when importing, so nothing clashes with pages already here. */
   freshIds?: boolean
+  /** Forget devices not in this list, as when importing: another computer's mean nothing here. */
+  devices?: readonly string[]
 }
 
 /** Panels from JSON: unknown kinds dropped, sizes and options made valid, overlaps resolved. */
-export function sanitizePanels(raw: unknown, { freshIds = false }: SanitizeOptions = {}): PanelItem[] {
+export function sanitizePanels(raw: unknown, { freshIds = false, devices }: SanitizeOptions = {}): PanelItem[] {
   if (!Array.isArray(raw)) return []
   const seen = new Set<string>()
   const items = raw.flatMap((p): PanelItem[] => {
@@ -99,7 +103,8 @@ export function sanitizePanels(raw: unknown, { freshIds = false }: SanitizeOptio
     const id = !freshIds && typeof p.id === 'string' && p.id && !seen.has(p.id) ? p.id : newId()
     seen.add(id)
     const rect = fitRect({ x: x as number, y: y as number, w: w as number, h: h as number }, panelType(p.kind).min)
-    return [{ id, kind: p.kind, ...rect, config: panelConfig(p.kind, p.config) }]
+    const device = typeof p.device === 'string' && p.device && (!devices || devices.includes(p.device)) ? p.device : undefined
+    return [{ id, kind: p.kind, ...rect, config: panelConfig(p.kind, p.config), ...(device && { device }) }]
   })
   return settle(items)
 }

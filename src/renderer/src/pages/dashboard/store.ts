@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { Driver } from '@shared/drivers'
 import { firstFit, settle } from './layout'
 import { panelConfig, panelType, type PanelKind } from './panels'
 import {
@@ -116,9 +117,9 @@ export const dashboards = {
     const name = chosen.length === 1 ? chosen[0].name : 'Reperix pages'
     return window.api.layouts.export([...chosen], name)
   },
-  /** Adds the pages in an imported file after the existing ones, with new ids. Returns how many. */
-  import(raw: unknown[]): number {
-    const added = sanitizePages(raw, { freshIds: true }) ?? []
+  /** Adds the pages in an imported file after the existing ones, with new ids. `devices` are the ids set up here. Returns how many. */
+  import(raw: unknown[], devices: readonly string[]): number {
+    const added = sanitizePages(raw, { freshIds: true, devices }) ?? []
     if (added.length > 0) commit([...pages, ...added])
     return added.length
   },
@@ -127,17 +128,29 @@ export const dashboards = {
     update(id, p => ({ ...p, panels: settle(panels) }))
   },
   /** Adds a panel in the first gap it fits, returning its id. */
-  addPanel(id: string, kind: PanelKind): string {
+  addPanel(id: string, kind: PanelKind, device?: string): string {
     const { size } = panelType(kind)
     const panelId = newId()
     update(id, p => ({
       ...p,
-      panels: settle([...p.panels, { id: panelId, kind, ...firstFit(p.panels, size), ...size, config: panelConfig(kind, {}) }]),
+      panels: settle([...p.panels, { id: panelId, kind, ...firstFit(p.panels, size), ...size, config: panelConfig(kind, {}), ...(device && { device }) }]),
     }))
     return panelId
   },
   removePanel(id: string, panelId: string): void {
     update(id, p => ({ ...p, panels: settle(p.panels.filter(q => q.id !== panelId)) }))
+  },
+  /** Sets the device a panel shows; undefined for all of them, on a kind that can show several. */
+  setPanelDevice(id: string, panelId: string, device: string | undefined, driver?: Driver): void {
+    update(id, p => ({
+      ...p,
+      panels: p.panels.map(({ device: _, ...q }) => {
+        if (q.id !== panelId) return _ === undefined ? q : { ...q, device: _ }
+        // A value the new device doesn't send goes back to the default.
+        const config = !driver || panelType(q.kind).supports(driver, q.config) ? q.config : panelConfig(q.kind, { ...q.config, field: undefined })
+        return { ...q, config, ...(device && { device }) }
+      }),
+    }))
   },
   configurePanel(id: string, panelId: string, key: string, value: string): void {
     update(id, p => ({
