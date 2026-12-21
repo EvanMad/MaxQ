@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import type { ParsedFrame } from '@/state/telemetry'
+import { SERIES, angleDegrees, formatValue, frameTimes, recent, seriesByKey } from './series'
+
+const frame = (id: number, timestamp: string): ParsedFrame =>
+  ({ id, timestamp, packet: {} as ParsedFrame['packet'], rssi: -90, snr: null, rawHex: '' })
+
+describe('frameTimes', () => {
+  it('reads HH:MM:SS.mmm as seconds', () => {
+    expect(frameTimes([frame(1, '00:00:01.500'), frame(2, '01:02:03.250')])).toEqual([1.5, 3723.25])
+  })
+  it('carries on past midnight', () => {
+    expect(frameTimes([frame(1, '23:59:59.000'), frame(2, '00:00:01.000')])).toEqual([86399, 86401])
+  })
+})
+
+describe('recent', () => {
+  const frames = ['10:00:00.000', '10:00:30.000', '10:01:00.000', '10:01:30.000'].map((t, i) => frame(i, t))
+  it('keeps the frames within the window of the newest', () => {
+    expect(recent(frames, 60).frames.map(f => f.id)).toEqual([1, 2, 3])
+    expect(recent(frames, 10).frames.map(f => f.id)).toEqual([3])
+  })
+  it('keeps everything for a window of 0', () => {
+    expect(recent(frames, 0).frames).toHaveLength(4)
+    expect(recent([], 60)).toEqual({ frames: [], times: [] })
+  })
+})
+
+describe('series', () => {
+  it('have unique keys', () => {
+    expect(new Set(SERIES.map(s => s.key)).size).toBe(SERIES.length)
+  })
+  it('fall back to the first for an unknown key', () => {
+    expect(seriesByKey('nope').key).toBe('altitude')
+  })
+  it('format with their digits, and a dash for no value', () => {
+    expect(formatValue(seriesByKey('battery'), 3.7)).toBe((3.7).toLocaleString(undefined, { minimumFractionDigits: 2 }))
+    expect(formatValue(seriesByKey('snr'), null)).toBe('—')
+    expect(seriesByKey('rssi').get(frame(1, '00:00:00.000'))).toBe(-90)
+  })
+  it('turn the angle byte into degrees', () => {
+    expect([0, 64, 255].map(angleDegrees)).toEqual([0, 90, 360])
+  })
+})
