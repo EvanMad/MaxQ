@@ -34,6 +34,12 @@ const outlineButton =
 const iconButton =
   'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
 
+const SHOW_FOLDER = navigator.userAgent.includes('Mac')
+  ? 'Show in Finder'
+  : navigator.userAgent.includes('Windows')
+    ? 'Show in Explorer'
+    : 'Show folder'
+
 /**
  * Flights: start or end the flight being recorded, and browse and replay
  * recordings. Only one of recording and replaying happens at a time.
@@ -184,12 +190,10 @@ function Library({ flight }: { flight: FlightInfo | null }) {
       <div className="mb-4 flex items-center gap-2">
         <h2 className={cn(sectionHeading, 'mb-0 flex-1')}>Recordings</h2>
         <button
-          className={iconButton}
+          className={cn(outlineButton, 'px-2.5 py-1.5 text-xs')}
           onClick={() => window.api.library.showFolder()}
-          title="Show folder"
-          aria-label="Show folder"
         >
-          <FolderOpen className="h-3.5 w-3.5" />
+          <FolderOpen className="h-3.5 w-3.5" /> {SHOW_FOLDER}
         </button>
         <button
           className={cn(outlineButton, 'px-2.5 py-1.5 text-xs')}

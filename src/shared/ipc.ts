@@ -4,6 +4,8 @@
  * them; all three compile against these types.
  */
 
+import type { Bounds, MapArea } from './mapArea'
+
 export const IPC = {
   listPorts:  'serial:list-ports',
   connect:    'serial:connect',
@@ -36,6 +38,17 @@ export const IPC = {
   layoutsSave:   'layouts:save',
   layoutsExport: 'layouts:export',
   layoutsImport: 'layouts:import',
+
+  mapsList:   'maps:list',
+  mapsImport: 'maps:import',
+  mapsRemove: 'maps:remove',
+  mapsMeasure:       'maps:measure',
+  mapsDownload:      'maps:download',
+  mapsCancel:        'maps:cancel',
+  mapsGetDownload:   'maps:get-download',
+  mapsDownloadState: 'maps:download-state',
+  mapsViewedSize:    'maps:viewed-size',
+  mapsClearViewed:   'maps:clear-viewed',
 } as const
 
 /**
@@ -179,6 +192,34 @@ export type LayoutsSaveResult = { ok: true } | { ok: false; error: string }
 /** Pages read from a file the user picked. `error` is absent when they cancelled. */
 export type LayoutsImportResult = { ok: true; pages: unknown[]; file: string } | { ok: false; error?: string }
 
+/** A map saved for offline use: one `.pmtiles` file. */
+export interface SavedMap {
+  file: string
+  sizeBytes: number
+  /** West, south, east, north, in degrees; null when the file can't be used (`error` says why). */
+  bounds: Bounds | null
+  /** The most detailed zoom it has; the world map's is 15. */
+  maxZoom: number | null
+  /** What was asked for, when the app downloaded it. */
+  area: MapArea | null
+  error: string | null
+}
+
+/** `error` is absent when the user cancelled the file dialog. */
+export type MapImportResult = { ok: true; file: string } | { ok: false; error?: string }
+export type MapRemoveResult = { ok: true } | { ok: false; error: string }
+
+export type MapMeasureResult = { ok: true; bytes: number } | { ok: false; error: string }
+export type MapDownloadResult = { ok: true } | { ok: false; error: string }
+
+/** The map being downloaded, or how the last one ended. */
+export type MapDownload =
+  | { status: 'idle' }
+  /** `bytesTotal` is null until the size is known. */
+  | { status: 'running'; name: string; bytesDone: number; bytesTotal: number | null }
+  | { status: 'done'; file: string }
+  | { status: 'failed'; name: string; error: string }
+
 export interface RecordingLibraryListing {
   /** The folder listed. */
   dir: string
@@ -205,7 +246,7 @@ export interface GseApi {
     onState(callback: (state: FlightState) => void): () => void
   }
 
-  /** The recordings folder: data/ in development, Documents/Reperix Recordings when packaged. */
+  /** The recordings folder: data/ in development, recordings/ in the user data folder when packaged. */
   library: {
     /** Every `.rpd` file in the folder, with a summary of each. */
     list(): Promise<RecordingLibraryListing>
@@ -225,6 +266,26 @@ export interface GseApi {
     export(pages: unknown[], name: string): Promise<SaveFileResult>
     /** Asks for a layout file and returns its pages. */
     import(): Promise<LayoutsImportResult>
+  }
+
+  /** Maps saved for offline use, in the user data folder. */
+  maps: {
+    list(): Promise<SavedMap[]>
+    /** Asks for a `.pmtiles` file and copies it in. */
+    import(): Promise<MapImportResult>
+    remove(file: string): Promise<MapRemoveResult>
+
+    /** How big an area would be to download. */
+    measure(area: MapArea): Promise<MapMeasureResult>
+    /** Starts downloading an area; `onDownload` follows it. */
+    download(name: string, area: MapArea): Promise<MapDownloadResult>
+    cancelDownload(): Promise<void>
+    getDownload(): Promise<MapDownload>
+    onDownload(callback: (state: MapDownload) => void): () => void
+
+    /** Bytes used by map tiles kept from looking around online. */
+    viewedSize(): Promise<number>
+    clearViewed(): Promise<MapRemoveResult>
   }
 
   replay: {

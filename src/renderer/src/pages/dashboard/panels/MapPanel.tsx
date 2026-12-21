@@ -29,9 +29,9 @@ export function MapPanel({ frames, limit, follow }: { frames: readonly ParsedFra
         </button>
       }
     >
-      {/* isolate: keeps Leaflet's stacked layers beneath the grid's edit controls. */}
+      {/* isolate: keeps the map's own controls beneath the grid's edit controls. */}
       <div className="isolate -mx-4 min-h-0 flex-1 overflow-hidden border-y border-border">
-        <TrackMap ref={map} frames={frames} limit={limit} follow={follow} zoomControl="topright" />
+        <TrackMap ref={map} frames={frames} limit={limit} follow={follow} />
       </div>
       {/* The place to walk to: always a real fix, never an estimate. */}
       <div className="-mb-2 flex flex-wrap items-baseline gap-x-3 pt-2 text-xs">

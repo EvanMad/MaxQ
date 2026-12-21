@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type FlightState, type GseApi, type ReplayState, type TelemetryEvent } from '@shared/ipc'
+import { IPC, type FlightState, type GseApi, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 
 /** Listens on a channel main pushes to; returns the unsubscribe function. */
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -35,6 +35,19 @@ const api: GseApi = {
     list: () => ipcRenderer.invoke(IPC.libraryList),
     exportCsv: file => ipcRenderer.invoke(IPC.libraryExportCsv, file),
     showFolder: () => ipcRenderer.invoke(IPC.libraryShowFolder),
+  },
+
+  maps: {
+    list: () => ipcRenderer.invoke(IPC.mapsList),
+    import: () => ipcRenderer.invoke(IPC.mapsImport),
+    remove: file => ipcRenderer.invoke(IPC.mapsRemove, file),
+    measure: area => ipcRenderer.invoke(IPC.mapsMeasure, area),
+    download: (name, area) => ipcRenderer.invoke(IPC.mapsDownload, name, area),
+    cancelDownload: () => ipcRenderer.invoke(IPC.mapsCancel),
+    getDownload: () => ipcRenderer.invoke(IPC.mapsGetDownload),
+    onDownload: callback => subscribe<MapDownload>(IPC.mapsDownloadState, callback),
+    viewedSize: () => ipcRenderer.invoke(IPC.mapsViewedSize),
+    clearViewed: () => ipcRenderer.invoke(IPC.mapsClearViewed),
   },
 
   replay: {

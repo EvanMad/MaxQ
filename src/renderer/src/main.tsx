@@ -4,11 +4,13 @@ import App from './App'
 import { startTelemetry } from './state/telemetry'
 import { startReplayState } from './state/replay'
 import { startFlightState } from './state/flight'
+import { startMapDownloadState } from './state/mapDownload'
 import './assets/index.css'
 
 startTelemetry()
 startReplayState()
 startFlightState()
+startMapDownloadState()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

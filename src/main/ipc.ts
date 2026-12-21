@@ -10,6 +10,10 @@ import {
   type LayoutsImportResult,
   type LayoutsLoadResult,
   type LayoutsSaveResult,
+  type MapDownloadResult,
+  type MapImportResult,
+  type MapMeasureResult,
+  type MapRemoveResult,
   type NewFlight,
   RECORDING_EXTENSION,
   type RecordingLibraryListing,
@@ -17,8 +21,12 @@ import {
   type SaveFileResult,
   type TelemetryEvent,
 } from '@shared/ipc'
+import { isMapArea } from '@shared/mapArea'
 import type { FlightService } from './flight/FlightService'
 import { readLayoutFile, writeLayoutFile, type LayoutStore } from './layouts/layoutFile'
+import type { MapDownloads } from './maps/MapDownloads'
+import { MAP_EXTENSION, type MapLibrary } from './maps/MapLibrary'
+import { deleteFolder, folderSize } from './maps/storage'
 import type { RecordingLibrary } from './replay/library'
 import { loadRecording } from './replay/recording'
 import { recordingToCsv } from './rpd/csv'
@@ -40,6 +48,11 @@ export interface IpcDeps {
   library: RecordingLibrary
   /** The user's pages (layouts.json). */
   layouts: LayoutStore
+  /** Maps saved for offline use. */
+  maps: MapLibrary
+  downloads: MapDownloads
+  /** Folders of map tiles kept from looking around online. */
+  viewedMapDirs: readonly string[]
   /** Sends an event down the telemetry channel. */
   telemetry(event: TelemetryEvent): void
   window(): BrowserWindow | null
@@ -53,7 +66,7 @@ export interface IpcDeps {
  * no flight (nothing recorded, radio can't connect); a flight (radio frames
  * saved into it); or a replay (screens fed from a recording, radio locked).
  */
-export function registerIpcHandlers({ serial, flights, replay, library, layouts, telemetry, window }: IpcDeps): void {
+export function registerIpcHandlers({ serial, flights, replay, library, layouts, maps, downloads, viewedMapDirs, telemetry, window }: IpcDeps): void {
   /** Only a file name the library lists, so the renderer can't name a path elsewhere. */
   const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
   const NOT_IN_LIBRARY = 'Recording not found'
@@ -194,6 +207,59 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
     if (picked.canceled || !file) return { ok: false }
     try {
       return { ok: true, pages: readLayoutFile(file), file: basename(file) }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  // ── Maps ───────────────────────────────────────────────────────────────────
+
+  ipcMain.handle(IPC.mapsList, () => maps.list())
+
+  ipcMain.handle(IPC.mapsImport, async (): Promise<MapImportResult> => {
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import a map',
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile'],
+      filters: [{ name: 'Protomaps maps', extensions: [MAP_EXTENSION.slice(1)] }],
+    }
+    const win = window()
+    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    const file = picked.filePaths[0]
+    if (picked.canceled || !file) return { ok: false }
+    try {
+      return { ok: true, file: await maps.import(file) }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle(IPC.mapsRemove, async (_e, file: unknown): Promise<MapRemoveResult> => {
+    try {
+      await maps.remove(String(file))
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle(IPC.mapsMeasure, (_e, area: unknown): Promise<MapMeasureResult> | MapMeasureResult =>
+    isMapArea(area) ? downloads.measure(area) : { ok: false, error: 'Invalid area' },
+  )
+  ipcMain.handle(IPC.mapsDownload, (_e, name: unknown, area: unknown): MapDownloadResult =>
+    typeof name === 'string' && isMapArea(area) ? downloads.start(name, area) : { ok: false, error: 'Invalid area' },
+  )
+  ipcMain.handle(IPC.mapsCancel, () => downloads.cancel())
+  ipcMain.handle(IPC.mapsGetDownload, () => downloads.state)
+
+  ipcMain.handle(IPC.mapsViewedSize, async () => {
+    const sizes = await Promise.all(viewedMapDirs.map(folderSize))
+    return sizes.reduce((a, b) => a + b, 0)
+  })
+  ipcMain.handle(IPC.mapsClearViewed, async (): Promise<MapRemoveResult> => {
+    try {
+      await Promise.all(viewedMapDirs.map(deleteFolder))
+      return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }

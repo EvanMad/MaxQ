@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Download, Eye, EyeOff, Moon, Sun, RefreshCw, Upload } from 'lucide-react'
+import { Download, Moon, Sun, RefreshCw, Upload } from 'lucide-react'
+import { Combobox } from '@/components/ui/Combobox'
 import { useTheme } from '@/context/ThemeContext'
 import { BAUD_RATES, useSetting } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 import { dashboards, pagesLoadProblem, usePages } from '@/pages/dashboard/store'
+
+function parseBaudRate(text: string): string | null {
+  const digits = text.replace(/[\s,.]/g, '')
+  return /^\d{1,8}$/.test(digits) && Number(digits) > 0 ? String(Number(digits)) : null
+}
 
 export default function SettingsPage() {
   const { theme, toggleTheme } = useTheme()
@@ -61,29 +67,17 @@ export default function SettingsPage() {
           <div className="space-y-3 rounded-lg border border-border bg-card px-4 py-4">
             {/* Port */}
             <div>
-              <label className="mb-1.5 block text-sm font-medium">Port</label>
+              <label htmlFor="serial-port" className="mb-1.5 block text-sm font-medium">Port</label>
               <div className="flex gap-2">
-                <select
+                <Combobox
+                  id="serial-port"
                   value={port}
-                  onChange={e => setPort(e.target.value)}
-                  className={cn(
-                    'flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm',
-                    'focus:outline-none focus:ring-2 focus:ring-ring',
-                    !port && 'text-muted-foreground'
-                  )}
-                >
-                  {ports.length === 0 && (
-                    <option value="" disabled>
-                      No ports found
-                    </option>
-                  )}
-                  {ports.length > 0 && <option value="">Select…</option>}
-                  {ports.map(p => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                  options={ports.map(p => ({ value: p, label: p }))}
+                  onChange={setPort}
+                  parse={text => text}
+                  placeholder={ports.length === 0 ? 'No ports found' : 'Select…'}
+                  className="flex-1"
+                />
                 <button
                   onClick={scanPorts}
                   disabled={scanning}
@@ -98,61 +92,22 @@ export default function SettingsPage() {
 
             {/* Baud rate */}
             <div>
-              <label className="mb-1.5 block text-sm font-medium">Baud Rate</label>
-              <select
-                value={baud}
-                onChange={e => setBaud(Number(e.target.value))}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                {BAUD_RATES.map(r => (
-                  <option key={r} value={r}>
-                    {r.toLocaleString()}
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="baud-rate" className="mb-1.5 block text-sm font-medium">Baud Rate</label>
+              <Combobox
+                id="baud-rate"
+                value={String(baud)}
+                options={BAUD_RATES.map(r => ({ value: String(r), label: r.toLocaleString() }))}
+                onChange={value => setBaud(Number(value))}
+                parse={parseBaudRate}
+                format={value => Number(value).toLocaleString()}
+              />
             </div>
           </div>
         </section>
 
-        <MapSettings />
         <PageSettings />
       </div>
     </div>
-  )
-}
-
-function MapSettings() {
-  const [apiKey, setApiKey] = useSetting('mapApiKey')
-  const [visible, setVisible] = useState(false)
-
-  return (
-    <section>
-      <h2 className="mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground">
-        Map
-      </h2>
-      <div className="rounded-lg border border-border bg-card px-4 py-4">
-        <label htmlFor="map-api-key" className="mb-1.5 block text-sm font-medium">CARTO API Key</label>
-        <div className="flex gap-2">
-          <input
-            id="map-api-key"
-            type={visible ? 'text' : 'password'}
-            value={apiKey}
-            onChange={e => setApiKey(e.target.value.trim())}
-            placeholder="Paste your key"
-            autoComplete="off"
-            spellCheck={false}
-            className="flex-1 rounded-md border border-input bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          <button
-            onClick={() => setVisible(v => !v)}
-            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border border-border bg-background transition-colors hover:bg-accent"
-            aria-label={visible ? 'Hide key' : 'Show key'}
-          >
-            {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
-        </div>
-      </div>
-    </section>
   )
 }
 
