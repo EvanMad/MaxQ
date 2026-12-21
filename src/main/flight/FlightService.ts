@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync } from 'fs'
 import { basename, join } from 'path'
+import type { Device } from '@shared/device'
+import type { StreamEvent } from '@shared/drivers'
 import {
   FLIGHT_NAME_MAX,
   FLIGHT_NOTES_MAX,
@@ -56,7 +58,7 @@ interface Active {
 }
 
 /**
- * The flight being recorded, if any. Every radio frame is saved into the
+ * The flight being recorded, if any. Everything the radios receive is saved into the
  * active flight's own `.rpd` recording; with no flight, nothing is recorded (and the
  * radio can't connect).
  */
@@ -83,7 +85,7 @@ export class FlightService {
     return { active: this.active }
   }
 
-  start(input: NewFlight): FlightInfo {
+  start(input: NewFlight, devices: readonly Device[]): FlightInfo {
     if (this.current) throw new Error('A flight is already being recorded')
     const { name, notes } = validateNewFlight(input)
     mkdirSync(this.opts.dir, { recursive: true })
@@ -94,7 +96,7 @@ export class FlightService {
     const stem = base.slice(0, -RECORDING_EXTENSION.length)
     for (let n = 2; existsSync(path); n++) path = join(this.opts.dir, `${stem}-${n}${RECORDING_EXTENSION}`)
 
-    const meta: FlightMeta = { name, notes, startedAt: at.toISOString(), endedAt: null }
+    const meta: FlightMeta = { name, notes, startedAt: at.toISOString(), endedAt: null, devices }
     this.current = { store: RpdWriter.create(path, meta), path, meta, frames: 0 }
     this.emit()
     return this.active!
@@ -126,17 +128,18 @@ export class FlightService {
     }
   }
 
-  /** Saves a frame into the active flight. Returns null, saving nothing, without one. */
-  record(ts: string, rawHex: string, rssi: number | null, snr: number | null): FrameRow | null {
+  /** Saves a message into the active flight. Returns it if it is a packet; null for anything else, or without a flight. */
+  record(device: string, ts: string, { kind, raw }: Pick<StreamEvent, 'kind' | 'raw'>): FrameRow | null {
     const c = this.current
     if (!c) return null
-    const row = c.store.insert(ts, rawHex, rssi, snr)
+    const row = c.store.insert(device, ts, kind, raw)
+    if (kind !== 'packet') return null
     c.frames++
     this.scheduleEmit()
     return row
   }
 
-  /** The active flight's most recent frames, newest first. */
+  /** The active flight's most recent packets, newest first. */
   recent(limit: number): FrameRow[] {
     return this.current?.store.recent(limit) ?? []
   }

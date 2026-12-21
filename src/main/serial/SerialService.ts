@@ -3,8 +3,8 @@ import { driverSettings, type Driver, type StreamEvent, type StreamSplitter } fr
 import type { ConnectResult } from '@shared/ipc'
 
 export interface SerialHandlers {
-  onFrame(hex: string, rssi: number | null, snr: number | null): void
-  onStatus(token: string): void
+  /** Everything received, in order. */
+  onMessage(event: StreamEvent): void
   onError(message: string): void
   /** The port closed without disconnect() being called. */
   onUnexpectedClose(): void
@@ -54,7 +54,7 @@ export class SerialService {
 
     sp.on('data', (chunk: Buffer) => {
       if (this.port !== sp) return // disconnecting; drop the rest
-      this.emit(this.splitter.push(chunk.toString('ascii')))
+      this.emit(this.splitter.push(chunk.toString('latin1')))
       clearTimeout(this.quietTimer)
       this.quietTimer = setTimeout(() => this.flush(), QUIET_MS)
     })
@@ -68,7 +68,7 @@ export class SerialService {
     // Ignore the close a disconnect() causes, including one from a later connect().
     sp.on('close', () => {
       if (this.port !== sp) return
-      this.flush()
+      this.finish()
       this.port = null
       this.handlers.onUnexpectedClose()
     })
@@ -83,23 +83,26 @@ export class SerialService {
   /** Closes the port, if one is open, and waits until it has closed. */
   async disconnect(): Promise<void> {
     clearTimeout(this.startTimer)
-    this.flush() // before anything async, so the last frame is saved even while quitting
+    this.finish() // before anything async, so the last of it is saved even while quitting
     const sp = this.port
     this.port = null
     if (sp?.isOpen) await new Promise<void>(resolve => sp.close(() => resolve()))
   }
 
   private emit(events: StreamEvent[]): void {
-    for (const ev of events) {
-      if (ev.kind === 'frame') this.handlers.onFrame(ev.hex, ev.rssi, ev.snr)
-      else this.handlers.onStatus(ev.token)
-    }
+    for (const event of events) this.handlers.onMessage(event)
   }
 
   /** Emits a frame still waiting in the splitter. */
   private flush(): void {
     clearTimeout(this.quietTimer)
     if (this.port) this.emit(this.splitter.flush())
+  }
+
+  /** Emits everything left, as the stream has ended. */
+  private finish(): void {
+    clearTimeout(this.quietTimer)
+    if (this.port) this.emit(this.splitter.close())
   }
 }
 

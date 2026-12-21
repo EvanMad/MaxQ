@@ -27,22 +27,35 @@ export class LineSplitter implements StreamSplitter {
 
   push(chunk: string): StreamEvent[] {
     const lines = (this.buf + chunk).split(LINE_END_RE)
-    this.buf = lines.pop()!.slice(-MAX_LINE)
-    return lines.flatMap(line => parseLine(line) ?? [])
+    this.buf = lines.pop()!
+    if (this.buf.length > MAX_LINE) {
+      lines.push(this.buf)
+      this.buf = ''
+    }
+    return lines.flatMap(readLine)
   }
 
   flush(): StreamEvent[] {
-    const event = parseLine(this.buf)
-    if (event?.kind !== 'frame') return [] // the rest of it may still come
+    if (!parsePacket(this.buf)) return [] // the rest of it may still come
+    return this.close()
+  }
+
+  close(): StreamEvent[] {
+    const events = readLine(this.buf)
     this.buf = ''
-    return [event]
+    return events
   }
 }
 
-function parseLine(raw: string): StreamEvent | null {
-  const line = raw.trim()
-  const packet = PACKET_RE.exec(line)
-  if (packet) return { kind: 'frame', hex: packet[1], ...parseSignal(packet[2]) }
-  const token = TEXT_RE.exec(line)?.[1] ?? STATION_RE.exec(line)?.[0]
-  return token ? { kind: 'status', token: token.trim() } : null
+function readLine(line: string): StreamEvent[] {
+  const raw = line.trim()
+  if (!raw) return []
+  if (parsePacket(raw)) return [{ kind: 'packet', raw }]
+  const token = TEXT_RE.exec(raw)?.[1] ?? STATION_RE.exec(raw)?.[0]
+  return [token ? { kind: 'status', raw, token: token.trim() } : { kind: 'unread', raw }]
+}
+
+export function parsePacket(raw: string): { hex: string; rssi: number | null; snr: number | null } | null {
+  const m = PACKET_RE.exec(raw)
+  return m && { hex: m[1], ...parseSignal(m[2]) }
 }

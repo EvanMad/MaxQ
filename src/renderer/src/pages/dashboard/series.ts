@@ -1,10 +1,11 @@
-import { DEFAULT_DRIVER, type Channel } from '@shared/drivers'
+import type { Channel } from '@shared/drivers'
+import { reperix } from '@shared/drivers/reperix'
 import type { ParsedFrame } from '@/state/telemetry'
 
 /** A channel, as a panel shows or plots it. */
 export type Series = Channel
 
-export const SERIES = DEFAULT_DRIVER.channels
+export const SERIES = reperix.channels
 
 export function seriesByKey(key: string): Series {
   return SERIES.find(s => s.key === key) ?? SERIES[0]

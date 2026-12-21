@@ -2,8 +2,9 @@ import { mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { FrameRow } from '@shared/ipc'
-import { RpdWriter } from '../rpd/format'
+import { FIRST_DEVICE } from '@shared/device'
+import { reperix } from '@shared/drivers/reperix'
+import { RpdWriter, type RecordedFrame } from '../rpd/format'
 import { RecordingLibrary, isRecordingName, summarize } from './library'
 import { SESSION_GAP_MS, playbackOffsets } from './timeline'
 
@@ -15,14 +16,17 @@ function payload(altitude: number, gpsLatMicro = 0): string {
   return b.toString('hex').toUpperCase()
 }
 
-function frames(...rows: [ts: string, altitude: number, gpsLatMicro?: number][]): FrameRow[] {
-  return rows.map(([ts, alt, lat], i) => ({ id: i + 1, ts, raw_hex: payload(alt, lat), rssi: null, snr: null }))
+function frames(...rows: [ts: string, altitude: number, gpsLatMicro?: number][]): RecordedFrame[] {
+  return rows.map(([ts, alt, lat], i) => {
+    const raw = `RB${payload(alt, lat)}|`
+    return { id: i + 1, ts, device: 'reperix', raw, packet: reperix.read(raw)! }
+  })
 }
 
 /** Writes a finished `.rpd` recording holding `rows`. */
-function recording(path: string, name: string, rows: FrameRow[], startedAt = '2026-06-19T10:00:00.000Z'): void {
-  const w = RpdWriter.create(path, { name, notes: '', startedAt, endedAt: null })
-  for (const r of rows) w.insert(r.ts, r.raw_hex, r.rssi, r.snr)
+function recording(path: string, name: string, rows: RecordedFrame[], startedAt = '2026-06-19T10:00:00.000Z'): void {
+  const w = RpdWriter.create(path, { name, notes: '', startedAt, endedAt: null, devices: [FIRST_DEVICE] })
+  for (const r of rows) w.insert(r.device, r.ts, 'packet', r.raw)
   w.finish(startedAt)
 }
 
@@ -91,7 +95,7 @@ describe('RecordingLibrary', () => {
     const list = await new RecordingLibrary(dir, () => [join(dir, 'live.rpd')]).list()
 
     expect(list.map(r => r.file)).toEqual(['a.rpd', 'b.rpd', 'empty.rpd'])
-    expect(list[0]).toMatchObject({ flight: null, summary: null, error: 'a.rpd is not a Reperix recording' })
+    expect(list[0]).toMatchObject({ flight: null, summary: null, error: 'a.rpd is not a flight recording' })
     expect(list[1]).toMatchObject({ flight: { name: 'Flight B' }, error: null, summary: { frames: 2, peakAltitude: 900 } })
     expect(list[1].sizeBytes).toBeGreaterThan(0)
     expect(list[2]).toMatchObject({ flight: { name: 'Scrubbed' }, summary: null, error: 'No frames' })

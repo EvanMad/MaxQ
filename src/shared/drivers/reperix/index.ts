@@ -1,7 +1,8 @@
 import { standard } from '../channels'
 import type { Driver, Position, Telemetry } from '../driver'
-import { FrameDecoder } from './framing'
-import { FIELD_DISPLAY, PACKET_FIELDS, PAYLOAD_MIN_BYTES, PEAK_KEYS, decodePayload, flightState, type Packet } from './packet'
+import { hexToBytes } from '../../hex'
+import { PacketSplitter, parsePacket } from './framing'
+import { FIELD_DISPLAY, PACKET_FIELDS, PEAK_KEYS, decodePayload, flightState, type Packet } from './packet'
 
 /** `gpsState` values from here up are a fix. Only 1 (none) and 3 have been seen. */
 const MIN_FIX_STATE = 2
@@ -18,7 +19,11 @@ export function reperixPosition(p: Packet): Position | null {
   return { lat: p.gpsLat, lng: p.gpsLng, source: fix ? 'gps' : 'estimated' }
 }
 
-function toTelemetry(p: Packet): Telemetry {
+function read(raw: string): Telemetry | null {
+  const message = parsePacket(raw)
+  if (!message) return null
+  const { hex, rssi, snr } = message
+  const p = decodePayload(hexToBytes(hex))
   return {
     values: {
       altitude: p.altitude,
@@ -33,12 +38,15 @@ function toTelemetry(p: Packet): Telemetry {
       maxAltitude: p.maxAltitude,
       maxSpeed: p.maxSpeed,
       maxAccel: p.maxAccel,
+      rssi,
+      snr,
     },
     position: reperixPosition(p),
     stage: flightState(p.status),
     gpsState: String(p.gpsState),
     unitId: String(p.uid),
     fields: p,
+    payload: hex,
   }
 }
 
@@ -65,9 +73,8 @@ export const reperix: Driver = {
   link: { lateMs: 5_000, lostMs: 15_000 },
   settings: [],
   startCommand: () => 'start101Reperix\n',
-  createSplitter: () => new FrameDecoder(),
-  minPayloadBytes: PAYLOAD_MIN_BYTES,
-  decode: payload => toTelemetry(decodePayload(payload)),
+  createSplitter: () => new PacketSplitter(),
+  read,
   details: ({ fields }) => FIELD_DISPLAY.map(f => [f.label, f.render(fields as Packet)]),
   csvFields: [...PACKET_FIELDS.map(f => f.key), ...PEAK_KEYS, 'message'],
 }

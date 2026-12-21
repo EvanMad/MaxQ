@@ -19,10 +19,11 @@ export interface Driver {
 
   /** A new splitter for one connection's stream. */
   createSplitter(): StreamSplitter
-  /** The shortest payload `decode` can read. */
-  minPayloadBytes: number
-  /** Reads a payload. Throws if it is too short. */
-  decode(payload: Uint8Array): Telemetry
+  /**
+   * Reads one message, as the splitter cut it out. Null if it isn't a packet.
+   * Recordings keep the message, not this, so an improved driver improves old flights.
+   */
+  read(raw: string): Telemetry | null
 
   /** Every field of a packet, labelled and formatted, for detail views. */
   details(packet: Telemetry): (readonly [label: string, value: string])[]
@@ -40,7 +41,7 @@ export interface DriverSetting {
 
 /** One packet, decoded. */
 export interface Telemetry {
-  /** By channel key. Null, or left out, when this packet doesn't say. */
+  /** By channel key, the signal strength it was received with included. Null, or left out, when this packet doesn't say. */
   values: Readonly<Record<string, number | null>>
   /** Null when it had no position to send. */
   position: Position | null
@@ -52,6 +53,8 @@ export interface Telemetry {
   unitId: string | null
   /** The packet's fields as sent, for details and export. Their meaning is the driver's business. */
   fields: Readonly<Record<string, number | string | null>>
+  /** The part of the message that holds the data, as hex. */
+  payload: string
 }
 
 export interface Position {
@@ -67,13 +70,22 @@ export interface LinkTiming {
   lostMs: number
 }
 
-/** Splits a radio's byte stream into packets and the ground station's own messages. */
+/**
+ * Splits a radio's byte stream into messages. Text is one character per byte.
+ * Everything but blank space comes out as some event, so all of it can be saved.
+ */
 export interface StreamSplitter {
   push(chunk: string): StreamEvent[]
-  /** The packet still waiting for its end, if any: for when the stream has gone quiet or closed. */
+  /** A packet still waiting for its end, if any: for when the stream has gone quiet. */
   flush(): StreamEvent[]
+  /** Everything still held: for when the stream has ended. */
+  close(): StreamEvent[]
 }
 
+/** `raw` is the message as received, without the space or line end after it. */
 export type StreamEvent =
-  | { kind: 'frame'; hex: string; rssi: number | null; snr: number | null }
-  | { kind: 'status'; token: string }
+  | { kind: 'packet'; raw: string }
+  /** From the ground station, or text from the flight computer. */
+  | { kind: 'status'; raw: string; token: string }
+  /** Damaged, or not understood. */
+  | { kind: 'unread'; raw: string }

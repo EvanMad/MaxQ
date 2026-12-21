@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reperix } from '@shared/drivers/reperix'
-import { SESSION_BREAK_MS, isPlayableHex, playbackOffsets, receivedAtTimes, timeOfDayMs } from './timeline'
-
-const HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
+import { SESSION_BREAK_MS, playbackOffsets, receivedAtTimes, timeOfDayMs } from './timeline'
 
 describe('timeOfDayMs', () => {
   it('parses the stored timestamp format', () => {
@@ -36,15 +33,6 @@ describe('playbackOffsets', () => {
 
   it('plays frames with unreadable timestamps straight after the one before', () => {
     expect(playbackOffsets(ts('10:00:00.000', 'garbage', '10:00:01.000'))).toEqual([0, 0, 1000])
-  })
-})
-
-describe('isPlayableHex', () => {
-  it('needs a whole number of bytes, all hex, at least a full struct', () => {
-    expect(isPlayableHex(HEX, reperix)).toBe(true)
-    expect(isPlayableHex(HEX.slice(0, 78), reperix)).toBe(false)
-    expect(isPlayableHex(HEX + 'A', reperix)).toBe(false)
-    expect(isPlayableHex(HEX.replace('A', 'G'), reperix)).toBe(false)
   })
 })
 
