@@ -4,7 +4,7 @@ import { useConnection } from '@/context/ConnectionContext'
 import { useFrames, type ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
-export default function RawPage() {
+export default function DebugPage() {
   const { connected } = useConnection()
   const all = useFrames()
   const frames = useMemo(() => all.toReversed(), [all]) // newest first

@@ -1,30 +1,36 @@
 import type { ComponentType } from 'react'
-import { History, Map, Radio, ScrollText, Settings, type LucideIcon } from 'lucide-react'
-import TrackingPage from '@/pages/tracking/TrackingPage'
-import MapPage from '@/pages/MapPage'
-import RawPage from '@/pages/RawPage'
+import { History, ScrollText, Settings, type LucideIcon } from 'lucide-react'
 import FlightsPage from '@/pages/FlightsPage'
+import DebugPage from '@/pages/DebugPage'
 import SettingsPage from '@/pages/SettingsPage'
 
 /**
- * Every page in the app. To add one, add an entry here: the sidebar and the
- * page switcher both read this list.
+ * The app's fixed pages, grouped at the bottom of the sidebar in this order
+ * until the user drags them into another. The user's own pages
+ * (pages/dashboard) are listed at the top.
  */
 export const ROUTES = [
-  { id: 'tracking', label: 'Tracking', icon: Radio,      page: TrackingPage, placement: 'top' },
-  { id: 'map',      label: 'Map',      icon: Map,        page: MapPage,      placement: 'top' },
-  { id: 'raw',      label: 'Raw',      icon: ScrollText, page: RawPage,      placement: 'top' },
-  { id: 'flights',  label: 'Flights',  icon: History,    page: FlightsPage,  placement: 'top' },
-  { id: 'settings', label: 'Settings', icon: Settings,   page: SettingsPage, placement: 'bottom' },
+  { id: 'flights',  label: 'Flights',  icon: History,    page: FlightsPage },
+  { id: 'debug',    label: 'Debug',    icon: ScrollText, page: DebugPage },
+  { id: 'settings', label: 'Settings', icon: Settings,   page: SettingsPage },
 ] as const satisfies readonly {
   id: string
   label: string
   icon: LucideIcon
   page: ComponentType
-  placement: 'top' | 'bottom'
 }[]
 
 export type Route = (typeof ROUTES)[number]
-export type PageId = Route['id']
 
-export const DEFAULT_PAGE: PageId = 'tracking'
+/** A fixed page's id, or a user page's id. */
+export type PageId = string
+
+export function fixedRoute(id: PageId): Route | undefined {
+  return ROUTES.find(r => r.id === id)
+}
+
+/** The fixed pages in a saved order; ids it doesn't know are skipped, and pages it lacks go last. */
+export function orderRoutes(order: readonly string[]): Route[] {
+  const known = order.flatMap(id => fixedRoute(id) ?? [])
+  return [...new Set([...known, ...ROUTES])]
+}

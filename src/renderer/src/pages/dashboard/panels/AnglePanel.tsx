@@ -1,5 +1,8 @@
 import { Panel } from '@/components/ui/Panel'
-import type { Packet } from '@shared/packet'
+import type { ParsedFrame } from '@/state/telemetry'
+import { cn } from '@/lib/utils'
+import { angleDegrees } from '../series'
+import { DialLayout } from './DialLayout'
 
 const SIZE = 140
 const C = SIZE / 2 // centre
@@ -9,32 +12,23 @@ const ROCKET_TAIL = 14   // centre to tail
 const NOSE = 5
 const LABELS = [0, 90, 180, 270]
 
-/** The angle field is a byte: 0–255 spans a full turn. */
-function toDegrees(raw: number): number {
-  return Math.round((raw / 255) * 360)
-}
-
 /** Green near vertical, amber past 30°, red past 90°. */
 function tiltColor(deg: number): string {
   return deg < 30 ? '#34d399' : deg < 90 ? '#f59e0b' : '#f87171'
 }
 
 /** The rocket's tilt from vertical: 0° points straight up, increasing clockwise. */
-export default function AnglePanel({ latest }: { latest: Packet }) {
-  const deg = toDegrees(latest.angle)
+export function AnglePanel({ frames }: { frames: readonly ParsedFrame[] }) {
+  const latest = frames.at(-1)?.packet
+  const deg = latest ? angleDegrees(latest.angle) : 0
   const color = tiltColor(deg)
 
   return (
     <Panel title="Angle">
-      <div className="flex flex-1 items-center gap-5">
-        <div className="flex flex-col justify-center">
-          <span className="font-mono text-4xl font-semibold tabular-nums" style={{ color }}>
-            {deg}
-          </span>
-          <span className="mt-0.5 text-sm text-muted-foreground">degrees</span>
-        </div>
-        <div className="flex flex-1 items-center justify-center">
-          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-36 w-36">
+      <DialLayout
+        value={latest ? `${deg}°` : '—'}
+        dial={
+          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={cn('h-full w-full', !latest && 'opacity-40')}>
             {/* Outer ring */}
             <circle cx={C} cy={C} r={R} fill="none" className="stroke-border" strokeWidth="1" />
 
@@ -70,8 +64,8 @@ export default function AnglePanel({ latest }: { latest: Packet }) {
             </g>
             <circle cx={C} cy={C} r="3" fill={color} />
           </svg>
-        </div>
-      </div>
+        }
+      />
     </Panel>
   )
 }
