@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_GAP_MS, framesFromCsv, isPlayableHex, parseCsv, playbackOffsets, timeOfDayMs } from './timeline'
+import { MAX_GAP_MS, isPlayableHex, playbackOffsets, receivedAtTimes, timeOfDayMs } from './timeline'
 
 const HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
 
@@ -43,29 +43,37 @@ describe('isPlayableHex', () => {
   })
 })
 
-describe('parseCsv', () => {
-  it('handles quotes, embedded commas, escaped quotes and CRLF', () => {
-    expect(parseCsv('a,b\r\n"x, y","say ""hi"""\r\n')).toEqual([['a', 'b'], ['x, y', 'say "hi"']])
-  })
-  it('ignores blank lines', () => {
-    expect(parseCsv('a\n\nb\n')).toEqual([['a'], ['b']])
-  })
-})
+describe('receivedAtTimes', () => {
+  const ts = (...t: string[]) => t.map(x => ({ ts: x }))
 
-describe('framesFromCsv', () => {
-  it('reads the export_csv.py format', () => {
-    const csv = `ts,rssi,snr,uid,message,raw_hex\n14:03:40.874,-85,6,547,"A, B",${HEX}\n14:03:41.429,,,547,A,${HEX}\n`
-    expect(framesFromCsv(csv)).toEqual([
-      { id: 1, ts: '14:03:40.874', raw_hex: HEX, rssi: -85, snr: 6 },
-      { id: 2, ts: '14:03:41.429', raw_hex: HEX, rssi: null, snr: null },
+  it('dates frames from the flight start', () => {
+    expect(receivedAtTimes('2026-06-19T13:22:30.000Z', ts('13:22:33.958', '13:54:37.179'))).toEqual([
+      '2026-06-19T13:22:33.958Z',
+      '2026-06-19T13:54:37.179Z',
     ])
   })
 
-  it('skips rows without a playable payload', () => {
-    expect(framesFromCsv(`ts,raw_hex\n10:00:00.000,1234\n10:00:01.000,${HEX}\n`)).toHaveLength(1)
+  it('moves to the next day when the clock passes midnight', () => {
+    expect(receivedAtTimes('2026-06-19T23:59:00.000Z', ts('23:59:59.500', '00:00:00.250', '00:00:01.000'))).toEqual([
+      '2026-06-19T23:59:59.500Z',
+      '2026-06-20T00:00:00.250Z',
+      '2026-06-20T00:00:01.000Z',
+    ])
   })
 
-  it('explains what columns it needs', () => {
-    expect(() => framesFromCsv('lat,lon\n1,2\n')).toThrow(/"ts" and "raw_hex"/)
+  it('puts a first frame received after midnight on the next day', () => {
+    expect(receivedAtTimes('2026-06-19T23:59:50.000Z', ts('00:00:05.000'))).toEqual(['2026-06-20T00:00:05.000Z'])
+  })
+
+  it('tolerates a first frame stamped slightly before the start', () => {
+    expect(receivedAtTimes('2026-06-19T10:00:00.000Z', ts('09:59:59.000'))).toEqual(['2026-06-19T09:59:59.000Z'])
+  })
+
+  it('gives null for unreadable times or start', () => {
+    expect(receivedAtTimes('2026-06-19T10:00:00.000Z', ts('garbage', '10:00:01.000'))).toEqual([
+      null,
+      '2026-06-19T10:00:01.000Z',
+    ])
+    expect(receivedAtTimes('not a date', ts('10:00:00.000'))).toEqual([null])
   })
 })

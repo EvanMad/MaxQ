@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type GseApi, type ReplayState, type TelemetryEvent } from '@shared/ipc'
+import { IPC, type FlightState, type GseApi, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 
 /** Listens on a channel main pushes to; returns the unsubscribe function. */
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -16,9 +16,23 @@ const api: GseApi = {
 
   onTelemetry: callback => subscribe<TelemetryEvent>(IPC.telemetry, callback),
 
+  flight: {
+    start: flight => ipcRenderer.invoke(IPC.flightStart, flight),
+    end: () => ipcRenderer.invoke(IPC.flightEnd),
+    resume: file => ipcRenderer.invoke(IPC.flightResume, file),
+    getState: () => ipcRenderer.invoke(IPC.flightGetState),
+    onState: callback => subscribe<FlightState>(IPC.flightState, callback),
+  },
+
+  library: {
+    list: () => ipcRenderer.invoke(IPC.libraryList),
+    exportCsv: file => ipcRenderer.invoke(IPC.libraryExportCsv, file),
+    showFolder: () => ipcRenderer.invoke(IPC.libraryShowFolder),
+  },
+
   replay: {
     openFile: () => ipcRenderer.invoke(IPC.replayOpenFile),
-    openLog: () => ipcRenderer.invoke(IPC.replayOpenLog),
+    openRecording: file => ipcRenderer.invoke(IPC.replayOpenRecording, file),
     play: () => ipcRenderer.invoke(IPC.replayPlay),
     pause: () => ipcRenderer.invoke(IPC.replayPause),
     seek: position => ipcRenderer.invoke(IPC.replaySeek, position),

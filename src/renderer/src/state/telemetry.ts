@@ -3,8 +3,9 @@ import { FRAME_HISTORY_LIMIT, type FrameRow } from '@shared/ipc'
 import { decodePayload, hexToBytes, type Packet } from '@shared/packet'
 
 /**
- * The renderer's one copy of telemetry: recent history from the flight log,
- * then every frame as it arrives, live from the radio or from a replay.
+ * The renderer's one copy of telemetry: the active flight's recent frames,
+ * then every frame as it arrives, live from the radio or from a replay. Ending
+ * a flight leaves its frames here until the next flight or replay.
  * Decoded once and shared by every page, so pages keep their data when you
  * navigate away and back.
  */
@@ -55,7 +56,7 @@ function publish(next: readonly ParsedFrame[]): void {
   listeners.forEach(l => l())
 }
 
-/** Replaces everything on screen with recent history from the flight log. */
+/** Replaces everything on screen with the active flight's recent frames (none without a flight). */
 function loadHistory(): void {
   const gen = ++generation
   pending = []

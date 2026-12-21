@@ -11,8 +11,18 @@ export const IPC = {
   telemetry:  'telemetry:event',
   getFrames:  'db:get-frames',
 
+  flightStart:    'flight:start',
+  flightEnd:      'flight:end',
+  flightResume:   'flight:resume',
+  flightGetState: 'flight:get-state',
+  flightState:    'flight:state',
+
   replayOpenFile: 'replay:open-file',
-  replayOpenLog:  'replay:open-log',
+  replayOpenRecording: 'replay:open-recording',
+
+  libraryList:       'library:list',
+  libraryExportCsv:  'library:export-csv',
+  libraryShowFolder: 'library:show-folder',
   replayPlay:     'replay:play',
   replayPause:    'replay:pause',
   replaySeek:     'replay:seek',
@@ -35,14 +45,49 @@ export interface FrameRow {
   snr: number | null
 }
 
+/**
+ * A flight: one recording session, kept in its own database file in the
+ * recordings folder. Radio frames are only ever saved into the active flight.
+ */
+export interface FlightMeta {
+  name: string
+  notes: string
+  /** ISO 8601, UTC. */
+  startedAt: string
+  /** ISO 8601, UTC; null while recording, or if the app stopped without ending it. */
+  endedAt: string | null
+}
+
+export interface FlightInfo extends FlightMeta {
+  /** File name within the recordings folder. */
+  file: string
+  /** Frames recorded so far. */
+  frames: number
+}
+
+/** Pushed on `IPC.flightState` whenever a flight starts, ends, or (at most once a second) records frames. */
+export interface FlightState {
+  active: FlightInfo | null
+}
+
+export interface NewFlight {
+  name: string
+  notes: string
+}
+
+export const FLIGHT_NAME_MAX = 100
+export const FLIGHT_NOTES_MAX = 5000
+
+export type FlightStartResult = { ok: true; flight: FlightInfo } | { ok: false; error: string }
+
 /** Events pushed from main to the renderer on `IPC.telemetry`, in order. */
 export type TelemetryEvent =
   /** A frame, received live from the radio or played from a replay. */
   | { type: 'frame'; frame: FrameRow }
   /**
-   * Replace every frame on screen: with `frames` (oldest first) when a replay
-   * loads or seeks, or with recent history from the flight log when `frames`
-   * is null, as when a replay closes.
+   * Replace every frame on screen: with `frames` (oldest first), as when a
+   * flight starts or a replay loads or seeks; or, when `frames` is null, with
+   * the active flight's recent frames (none if no flight), as when a replay closes.
    */
   | { type: 'reset'; frames: FrameRow[] | null }
   /** A ground-station status token, such as `GstartOk262`. */
@@ -76,26 +121,87 @@ export interface ReplayState {
 /** `error` is absent when the user cancelled the file dialog. */
 export type ReplayLoadResult = { ok: true } | { ok: false; error?: string }
 
+/** What the recordings library knows about a recording without playing it. */
+export interface RecordingSummary {
+  frames: number
+  /** Replay length, with long pauses shortened as in playback. */
+  durationMs: number
+  /** Recording times (`HH:MM:SS.mmm` UTC) of the first and last frames. */
+  firstTime: string | null
+  lastTime: string | null
+  /** Stretches of recording separated by long silences; one file can hold several days. */
+  sessions: number
+  /** Highest altitude reported, in metres. */
+  peakAltitude: number | null
+  /** Frames carrying a GPS position. */
+  gpsFrames: number
+}
+
+/** Recordings are `.rpd` files: see docs/rpd-format.md. */
+export const RECORDING_EXTENSION = '.rpd'
+
+/** One `.rpd` file in the recordings folder. */
+export interface RecordingInfo {
+  /** File name within the folder. */
+  file: string
+  sizeBytes: number
+  /** The flight it records; null when the file isn't a readable recording (`error` says why). */
+  flight: FlightMeta | null
+  /** Null when there is nothing to replay; `error` says why. */
+  summary: RecordingSummary | null
+  error: string | null
+}
+
+/** `error` is absent when the user cancelled the save dialog. */
+export type CsvExportResult = { ok: true; path: string } | { ok: false; error?: string }
+
+export interface RecordingLibraryListing {
+  /** The folder listed. */
+  dir: string
+  recordings: RecordingInfo[]
+}
+
 /** What preload exposes to the renderer as `window.api`. */
 export interface GseApi {
   listSerialPorts(): Promise<string[]>
   connect(port: string, baud: number): Promise<ConnectResult>
   disconnect(): Promise<void>
   onTelemetry(callback: (event: TelemetryEvent) => void): () => void
-  /** The most recent `limit` frames, newest first. */
+  /** The active flight's most recent `limit` frames, newest first; none without a flight. */
   getFrames(limit: number): Promise<FrameRow[]>
 
+  flight: {
+    /** Creates a flight's database and starts recording into it. */
+    start(flight: NewFlight): Promise<FlightStartResult>
+    /** Disconnects the radio and closes the flight. Its frames stay on screen. */
+    end(): Promise<void>
+    /** Continues recording into a flight the app stopped without ending. */
+    resume(file: string): Promise<FlightStartResult>
+    getState(): Promise<FlightState>
+    onState(callback: (state: FlightState) => void): () => void
+  }
+
+  /** The recordings folder: data/ in development, Documents/Reperix Recordings when packaged. */
+  library: {
+    /** Every `.rpd` file in the folder, with a summary of each. */
+    list(): Promise<RecordingLibraryListing>
+    /** Asks where to save, then writes the recording's decoded frames as CSV. */
+    exportCsv(file: string): Promise<CsvExportResult>
+    /** Opens the folder in Finder / Explorer. */
+    showFolder(): Promise<void>
+  }
+
   replay: {
-    /** Asks for a `.db` or exported `.csv` recording and loads it, paused. */
+    /** Asks for an `.rpd` file anywhere and loads it, paused. */
     openFile(): Promise<ReplayLoadResult>
-    /** Loads the app's own flight log, paused. */
-    openLog(): Promise<ReplayLoadResult>
+    /** Loads a recording from the library by file name, paused. */
+    openRecording(file: string): Promise<ReplayLoadResult>
     play(): Promise<void>
     pause(): Promise<void>
     /** Jumps so that `position` frames have been played. */
     seek(position: number): Promise<void>
     setSpeed(speed: number): Promise<void>
-    /** Unloads the recording and goes back to the flight log. */
+    /** Unloads the recording and clears the screens. */
     close(): Promise<void>
     getState(): Promise<ReplayState>
     onState(callback: (state: ReplayState) => void): () => void

@@ -1,7 +1,22 @@
-import { BrowserWindow, dialog, ipcMain } from 'electron'
-import { IPC, type ConnectResult, type ReplayLoadResult } from '@shared/ipc'
-import type { FrameStore } from './db'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { mkdir, writeFile } from 'fs/promises'
+import { join } from 'path'
+import {
+  IPC,
+  type ConnectResult,
+  type CsvExportResult,
+  type FlightStartResult,
+  type NewFlight,
+  RECORDING_EXTENSION,
+  type RecordingLibraryListing,
+  type ReplayLoadResult,
+  type TelemetryEvent,
+} from '@shared/ipc'
+import type { FlightService } from './flight/FlightService'
+import type { RecordingLibrary } from './replay/library'
 import { loadRecording } from './replay/recording'
+import { recordingToCsv } from './rpd/csv'
+import { readRpd } from './rpd/format'
 import type { ReplayService } from './replay/ReplayService'
 import { SerialService } from './serial/SerialService'
 
@@ -9,20 +24,28 @@ const MAX_FRAMES_PER_REQUEST = 10_000
 
 export interface IpcDeps {
   serial: SerialService
-  frames: FrameStore
+  flights: FlightService
   replay: ReplayService
-  /** The flight log's path, for replaying it. */
-  logPath: string
-  /** Where the file dialog opens. */
-  recordingsDir: string
+  /** The recordings folder: flights are created there, the Flights page lists it, the file dialog opens there. */
+  library: RecordingLibrary
+  /** Sends an event down the telemetry channel. */
+  telemetry(event: TelemetryEvent): void
   window(): BrowserWindow | null
 }
 
 /**
  * Answers the renderer's requests. Arguments come from the renderer, so check
- * them. Live radio and replay feed the same screens, so only one runs at a time.
+ * them.
+ *
+ * The app is in one of three modes, and these handlers keep it that way:
+ * no flight (nothing recorded, radio can't connect); a flight (radio frames
+ * saved into it); or a replay (screens fed from a recording, radio locked).
  */
-export function registerIpcHandlers({ serial, frames, replay, logPath, recordingsDir, window }: IpcDeps): void {
+export function registerIpcHandlers({ serial, flights, replay, library, telemetry, window }: IpcDeps): void {
+  /** Only a file name the library lists, so the renderer can't name a path elsewhere. */
+  const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
+  const NOT_IN_LIBRARY = 'Not a recording in the recordings folder'
+
   ipcMain.handle(IPC.listPorts, () => SerialService.listPorts())
 
   ipcMain.handle(IPC.connect, (_e, port: unknown, baud: unknown): Promise<ConnectResult> | ConnectResult => {
@@ -30,6 +53,7 @@ export function registerIpcHandlers({ serial, frames, replay, logPath, recording
       return { ok: false, error: 'Invalid port or baud rate' }
     }
     if (replay.active) return { ok: false, error: 'Close the replay first' }
+    if (!flights.active) return { ok: false, error: 'Start a flight first' }
     return serial.connect(port, baud)
   })
 
@@ -37,13 +61,84 @@ export function registerIpcHandlers({ serial, frames, replay, logPath, recording
 
   ipcMain.handle(IPC.getFrames, (_e, limit: unknown) => {
     const n = typeof limit === 'number' && Number.isInteger(limit) ? limit : 0
-    return frames.recent(Math.min(Math.max(n, 0), MAX_FRAMES_PER_REQUEST))
+    return flights.recent(Math.min(Math.max(n, 0), MAX_FRAMES_PER_REQUEST))
+  })
+
+  // ── Flights ────────────────────────────────────────────────────────────────
+
+  function startFlight(begin: () => void, screens: TelemetryEvent): FlightStartResult {
+    if (replay.active) return { ok: false, error: 'Close the replay first' }
+    try {
+      begin()
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+    telemetry(screens)
+    return { ok: true, flight: flights.active! }
+  }
+
+  ipcMain.handle(IPC.flightStart, (_e, input: unknown) =>
+    // A new flight starts with clear screens.
+    startFlight(() => flights.start(input as NewFlight), { type: 'reset', frames: [] }),
+  )
+
+  ipcMain.handle(IPC.flightResume, (_e, file: unknown) => {
+    const path = libraryPath(file)
+    if (!path) return { ok: false, error: NOT_IN_LIBRARY }
+    // A resumed flight shows what it had recorded.
+    return startFlight(() => flights.resume(path), { type: 'reset', frames: null })
+  })
+
+  // Ending keeps the frames on screen: the last position matters for recovery.
+  ipcMain.handle(IPC.flightEnd, async () => {
+    await serial.disconnect()
+    flights.end()
+  })
+
+  ipcMain.handle(IPC.flightGetState, () => flights.state())
+
+  // ── Library ────────────────────────────────────────────────────────────────
+
+  ipcMain.handle(IPC.libraryList, async (): Promise<RecordingLibraryListing> => ({
+    dir: library.dir,
+    recordings: await library.list(),
+  }))
+
+  ipcMain.handle(IPC.libraryExportCsv, async (_e, file: unknown): Promise<CsvExportResult> => {
+    const path = libraryPath(file)
+    if (!path) return { ok: false, error: NOT_IN_LIBRARY }
+    let csv: string
+    try {
+      const { flight, frames } = readRpd(path)
+      csv = recordingToCsv(flight, frames)
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+    const options: Electron.SaveDialogOptions = {
+      title: 'Export as CSV',
+      defaultPath: join(app.getPath('downloads'), `${(file as string).slice(0, -RECORDING_EXTENSION.length)}.csv`),
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    }
+    const win = window()
+    const target = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (target.canceled || !target.filePath) return { ok: false }
+    try {
+      await writeFile(target.filePath, csv, 'utf8')
+      return { ok: true, path: target.filePath }
+    } catch (err) {
+      return { ok: false, error: `Could not save: ${(err as Error).message}` }
+    }
+  })
+
+  ipcMain.handle(IPC.libraryShowFolder, async () => {
+    await mkdir(library.dir, { recursive: true })
+    await shell.openPath(library.dir)
   })
 
   // ── Replay ─────────────────────────────────────────────────────────────────
 
   function load(file: string): ReplayLoadResult {
-    if (serial.connected) return { ok: false, error: 'Disconnect from the radio first' }
+    if (flights.active) return { ok: false, error: 'End the flight first' }
     try {
       replay.load(loadRecording(file))
       return { ok: true }
@@ -53,15 +148,12 @@ export function registerIpcHandlers({ serial, frames, replay, logPath, recording
   }
 
   ipcMain.handle(IPC.replayOpenFile, async (): Promise<ReplayLoadResult> => {
-    if (serial.connected) return { ok: false, error: 'Disconnect from the radio first' }
+    if (flights.active) return { ok: false, error: 'End the flight first' }
     const options: Electron.OpenDialogOptions = {
       title: 'Open a recording',
-      defaultPath: recordingsDir,
+      defaultPath: library.dir,
       properties: ['openFile'],
-      filters: [
-        { name: 'Recordings', extensions: ['db', 'sqlite', 'csv'] },
-        { name: 'All files', extensions: ['*'] },
-      ],
+      filters: [{ name: 'Reperix recordings', extensions: [RECORDING_EXTENSION.slice(1)] }],
     }
     const win = window()
     const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -69,7 +161,11 @@ export function registerIpcHandlers({ serial, frames, replay, logPath, recording
     return load(picked.filePaths[0])
   })
 
-  ipcMain.handle(IPC.replayOpenLog, () => load(logPath))
+  ipcMain.handle(IPC.replayOpenRecording, (_e, file: unknown): ReplayLoadResult => {
+    const path = libraryPath(file)
+    if (!path) return { ok: false, error: NOT_IN_LIBRARY }
+    return load(path)
+  })
   ipcMain.handle(IPC.replayPlay, () => replay.play())
   ipcMain.handle(IPC.replayPause, () => replay.pause())
   ipcMain.handle(IPC.replaySeek, (_e, position: unknown) => {
