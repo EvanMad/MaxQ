@@ -3,6 +3,7 @@ import { ThemeProvider } from '@/context/ThemeContext'
 import { ConnectionProvider } from '@/context/ConnectionContext'
 import Sidebar from '@/components/Sidebar'
 import StatusBar from '@/components/StatusBar'
+import { StartFlightDialog } from '@/components/FlightDialogs'
 import { DEFAULT_PAGE, ROUTES, type PageId } from '@/routes'
 
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
             <main className="flex-1 overflow-hidden"><Page /></main>
           </div>
         </div>
+        <StartFlightDialog />
       </ConnectionProvider>
     </ThemeProvider>
   )

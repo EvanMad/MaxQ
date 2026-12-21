@@ -49,7 +49,7 @@ export default function RawPage() {
         <div ref={listRef} className="w-64 flex-shrink-0 overflow-y-auto border-r border-border">
           {frames.length === 0 && (
             <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-              {connected ? 'Waiting for packets…' : 'Connect to start receiving'}
+              {connected ? 'Waiting…' : 'No packets'}
             </p>
           )}
           {frames.map(f => (
@@ -62,7 +62,7 @@ export default function RawPage() {
             <PacketDetail frame={selected} />
           ) : (
             <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-              Select a packet to inspect
+              Select a packet
             </div>
           )}
         </div>

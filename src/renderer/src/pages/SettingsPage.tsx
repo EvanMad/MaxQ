@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Eye, EyeOff, Moon, Sun, RefreshCw } from 'lucide-react'
 import { useTheme } from '@/context/ThemeContext'
 import { BAUD_RATES, useSetting } from '@/lib/settings'
@@ -11,16 +11,19 @@ export default function SettingsPage() {
   const [ports, setPorts] = useState<string[]>(port ? [port] : [])
   const [scanning, setScanning] = useState(false)
 
-  async function scanPorts() {
+  // The saved port stays in the list even while it is unplugged.
+  const scanPorts = useCallback(async () => {
     setScanning(true)
     try {
       const found = await window.api.listSerialPorts()
-      setPorts(found)
-      if (found.length > 0 && !found.includes(port)) setPort(found[0])
+      setPorts(port && !found.includes(port) ? [port, ...found] : found)
     } finally {
       setScanning(false)
     }
-  }
+  }, [port])
+
+  // Scan once on opening; the button scans again.
+  useEffect(() => void scanPorts(), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="mx-auto max-w-lg px-8 py-10">
@@ -49,10 +52,10 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* Serial Connection */}
+        {/* Radio */}
         <section>
           <h2 className="mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground">
-            Serial Connection
+            Radio
           </h2>
           <div className="space-y-3 rounded-lg border border-border bg-card px-4 py-4">
             {/* Port */}
@@ -70,10 +73,10 @@ export default function SettingsPage() {
                 >
                   {ports.length === 0 && (
                     <option value="" disabled>
-                      No ports — click scan
+                      No ports found
                     </option>
                   )}
-                  {ports.length > 0 && <option value="">Select a port…</option>}
+                  {ports.length > 0 && <option value="">Select…</option>}
                   {ports.map(p => (
                     <option key={p} value={p}>
                       {p}
@@ -85,13 +88,11 @@ export default function SettingsPage() {
                   disabled={scanning}
                   className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border border-border bg-background transition-colors hover:bg-accent disabled:opacity-50"
                   aria-label="Scan ports"
+                  title="Scan"
                 >
                   <RefreshCw className={cn('h-4 w-4', scanning && 'animate-spin')} />
                 </button>
               </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                Click scan to list the available serial ports.
-              </p>
             </div>
 
             {/* Baud rate */}

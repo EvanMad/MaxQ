@@ -1,15 +1,15 @@
 # Reperix Ground Station (GSE)
 
 Electron app that receives Reperix telemetry from the ground-station radio over
-serial, logs every frame to SQLite, and shows it live. Python tools for working
-with the recordings are in `scripts/`.
+serial, shows it live, and records each flight to its own `.rpd` file for
+replay and export.
 
 ```
 src/        the Electron app (layout below)
 resources/  app icon
-scripts/    Python tools: decoder, CLI sniffer, CSV exports
-  prototypes/  early decoder attempts, kept for reference
-data/       recordings: packets.db (the app's flight log), older logs, CSV exports
+scripts/    deprecated one-off Python tools, kept for reference
+data/       recordings: one .rpd file per flight (plus older logs)
+docs/       rpd-format.md, the recording format specification
 ```
 
 ## App
@@ -18,7 +18,7 @@ data/       recordings: packets.db (the app's flight log), older logs, CSV expor
 npm install
 npm run dev        # run the app with hot reload
 npm run typecheck  # main/preload and renderer
-npm test           # unit tests (packet decoding, serial framing)
+npm test           # unit tests, run under Electron's Node (for better-sqlite3)
 npm run build
 ```
 
@@ -33,20 +33,38 @@ src/
     index.ts           app lifecycle; wires the services below together
     serial/framing.ts  splits the radio's byte stream into frames and status tokens
     serial/SerialService.ts  opening, closing and reading the serial port
-    db.ts              FrameStore: the SQLite frame log (packets.db)
+    rpd/format.ts      the .rpd recording format: the only code that reads or writes it
+    rpd/csv.ts         Export CSV
+    replay/            plays a recording back as if live
+    replay/library.ts  lists the recordings in data/ for the Flights page, with a summary of each
+    flight/FlightService.ts  the flight being recorded: start, end, resume
     ipc.ts             request handlers for the renderer
     tiles.ts           tiles:// protocol, offline map tile cache
   preload/index.ts     exposes the ipc.ts contract as window.api
   renderer/src/
     state/telemetry.ts the one store of received frames, shared by every page
+    state/replay.ts    replay progress, as the main process reports it
+    state/flight.ts    the active flight, as the main process reports it
     routes.ts          the list of pages (sidebar and page switcher read it)
     lib/settings.ts    persisted settings (serial port, baud rate)
-    pages/             Tracking, Map, Raw, Settings
+    pages/             Tracking, Map, Raw, Flights, Settings
     components/        shell (Sidebar, StatusBar), ui/, charts/
 ```
 
-Data flow: serial bytes → `FrameDecoder` → `FrameStore.insert` → `serial:data`
-event → `state/telemetry.ts` decodes once → pages read it with `useFrames()`.
+The app is always in one of three modes, shown in the status bar:
+
+- **No flight.** Nothing is recorded, and the radio can't connect.
+- **Flight.** Started with *Start flight*, which creates the flight's own
+  `.rpd` recording. Radio frames are saved into it until *End flight*. The radio can
+  disconnect and reconnect within a flight; quitting asks first, and a flight
+  the app stopped without ending shows as *Interrupted* and can be resumed.
+- **Replay.** A recording plays back; nothing is saved and the radio is locked.
+
+Data flow: serial bytes → `FrameDecoder` → `FlightService.record` (saved into the
+active flight) → `telemetry:event` → `state/telemetry.ts` decodes once → pages
+read it with `useFrames()`. A replay sends its frames down the same
+`telemetry:event` channel, skipping the recording, so every page works the same
+for replays.
 
 ### Common changes
 
@@ -59,23 +77,20 @@ event → `state/telemetry.ts` decodes once → pages read it with `useFrames()`
   handle it in `src/main/ipc.ts` and expose it in `src/preload/index.ts`; the
   compiler flags any of the three that is missing.
 
-## Scripts
+## Recordings
 
-Run from the repo root with [uv](https://docs.astral.sh/uv/), which installs
-the dependencies on first use:
+Each flight is one `.rpd` file in `data/` (a packaged build uses
+`Documents/Reperix Recordings`), named `YYYY-MM-DD_HHMM_<name>.rpd`. It is
+SQLite underneath; [docs/rpd-format.md](docs/rpd-format.md) is the
+specification. The Flights page lists every `.rpd` file in the folder, replays
+them, and exports any of them to CSV for analysis.
 
-```bash
-uv run scripts/export_csv.py          # data/packets.db -> data/packets_<today>.csv
-uv run scripts/export_gps_today.py    # GPS columns only
-uv run scripts/export_latlon_today.py # lat/lon only
-uv run scripts/main.py --demo         # decode the built-in sample frames
-uv run scripts/main.py --port /dev/cu.usbmodem3101   # live CLI sniffer
-```
+The other files in `data/` (`reperix_packets.db`, `packets.db`, the CSVs) are
+from before flights existed. The app doesn't open them.
 
-`scripts/parser.py` is the Python decoder the others import.
+## Scripts (deprecated)
 
-## Data
-
-In development the app logs every frame to `data/packets.db` (WAL mode), where
-the scripts read it. A packaged build keeps its log in the app's user-data
-folder instead.
+`scripts/` holds one-off Python tools written early on to turn the first
+recordings into particular outputs. They read the old `packets.db` layout, not
+`.rpd`, and are kept for reference only. For analysis, use **Export CSV** on the
+Flights page, or read the `.rpd` file directly as the spec shows.
