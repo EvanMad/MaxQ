@@ -3,8 +3,10 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { ParsedFrame } from '@/state/telemetry'
 import { readSetting } from '@/lib/settings'
+import { hasFix, hasPosition, trackRuns, type PositionedFrame } from '@/lib/track'
 
 const COLOR = '#60a5fa'
+const ESTIMATED_COLOR = '#f59e0b'
 const INITIAL_VIEW = { center: [51.5, -0.09] as L.LatLngTuple, zoom: 16 }
 /** Served by the main process from its offline tile cache (src/main/tiles.ts). */
 const TILE_URL = 'tiles://tiles/{z}/{x}/{y}.png'
@@ -18,112 +20,146 @@ function tileUrl(apiKey: string): string {
   return apiKey ? `${TILE_URL}?key=${encodeURIComponent(apiKey)}` : TILE_URL
 }
 
-export function hasGps(f: ParsedFrame): boolean {
-  return f.packet.gpsLat !== 0 || f.packet.gpsLng !== 0
+function latLng(f: PositionedFrame): L.LatLngTuple {
+  return [f.position.lat, f.position.lng]
 }
 
-function position(f: ParsedFrame): L.LatLngTuple {
-  return [f.packet.gpsLat, f.packet.gpsLng]
-}
-
-function tooltipHtml(f: ParsedFrame): string {
+function tooltipHtml(f: PositionedFrame): string {
   const p = f.packet
   return `<div style="font-family:monospace;font-size:11px;line-height:1.5">
     <b>${f.timestamp}</b><br/>
-    ${p.gpsLat.toFixed(6)}, ${p.gpsLng.toFixed(6)}<br/>
-    Alt ${p.altitude} m · ${p.gpsSats} sats
+    ${f.position.lat.toFixed(6)}, ${f.position.lng.toFixed(6)}<br/>
+    Alt ${p.altitude} m · ${hasFix(f) ? `${p.gpsSats} sats` : 'estimated, no GPS fix'}
   </div>`
 }
 
-/** Draws the trail, newest first: the newest ping largest, older ones fading out. */
-function drawPings(layer: L.LayerGroup, shown: readonly ParsedFrame[]): void {
-  layer.clearLayers()
-  if (shown.length === 0) return
+/** What is drawn, so new positions can be added without redrawing the whole flight. */
+interface Drawn {
+  track: L.LayerGroup
+  /** The newest position's marker and, when that is an estimate, the last real fix's. */
+  head: L.LayerGroup
+  /** The line still being added to. */
+  line: { estimated: boolean; path: L.Polyline } | null
+  last: PositionedFrame | null
+}
 
-  L.polyline(shown.map(position), { color: COLOR, weight: 1.5, opacity: 0.35 }).addTo(layer)
+function lineStyle(estimated: boolean): L.PolylineOptions {
+  return estimated
+    ? { color: ESTIMATED_COLOR, weight: 1.5, opacity: 0.7, dashArray: '4 5', interactive: false }
+    : { color: COLOR, weight: 2, opacity: 0.5, interactive: false }
+}
 
-  shown.forEach((f, i) => {
-    const t = shown.length === 1 ? 1 : 1 - (i / (shown.length - 1)) * 0.8
-    L.circleMarker(position(f), {
-      radius: i === 0 ? 7 : 4,
-      color: COLOR,
-      fillColor: COLOR,
-      fillOpacity: t * 0.85,
-      opacity: t,
-      weight: i === 0 ? 2 : 1,
-    })
-      .bindTooltip(tooltipHtml(f), { sticky: true, opacity: 0.9 })
-      .addTo(layer)
-  })
+/** Real fixes are filled; estimated positions are hollow. */
+function dot(f: PositionedFrame, radius: number): L.CircleMarker {
+  const real = hasFix(f)
+  const color = real ? COLOR : ESTIMATED_COLOR
+  return L.circleMarker(latLng(f), { radius, color, weight: 1.5, opacity: 0.8, fillColor: color, fillOpacity: real ? 0.7 : 0 })
+    .bindTooltip(() => tooltipHtml(f), { sticky: true, opacity: 0.9 })
+}
 
-  // Ring around the newest ping
-  L.circleMarker(position(shown[0]), {
-    radius: 14, color: COLOR, fillColor: 'transparent', fillOpacity: 0, opacity: 0.25, weight: 1.5,
-  }).addTo(layer)
+/** Adds `added` to the end of the track. */
+function extendTrack(d: Drawn, added: readonly PositionedFrame[]): void {
+  for (const run of trackRuns(d.last ? [d.last, ...added] : added)) {
+    if (d.line?.estimated === run.estimated) {
+      d.line.path.setLatLngs([...(d.line.path.getLatLngs() as L.LatLng[]), ...run.frames.slice(1).map(f => L.latLng(latLng(f)))])
+    } else {
+      d.line = { estimated: run.estimated, path: L.polyline(run.frames.map(latLng), lineStyle(run.estimated)).addTo(d.track) }
+    }
+  }
+  for (const f of added) dot(f, 2.5).addTo(d.track)
+  d.last = added.at(-1) ?? d.last
+}
+
+function drawHead(d: Drawn, shown: readonly PositionedFrame[]): void {
+  d.head.clearLayers()
+  const latest = shown.at(-1)
+  if (!latest) return
+  const ring = (f: PositionedFrame, color: string) =>
+    L.circleMarker(latLng(f), { radius: 14, color, fill: false, opacity: 0.4, weight: 1.5, interactive: false }).addTo(d.head)
+
+  if (hasFix(latest)) {
+    ring(latest, COLOR)
+  } else {
+    ring(latest, ESTIMATED_COLOR)
+    const fix = shown.findLast(hasFix)
+    if (fix) {
+      ring(fix, COLOR)
+      dot(fix, 6).addTo(d.head)
+    }
+  }
+  dot(latest, 7).addTo(d.head)
 }
 
 export interface TrackMapHandle {
-  /** Centres the map on the newest fix. */
+  /** Centres the map on the newest position. */
   snap(): void
 }
 
-/** A map of the newest GPS fixes. Fills its container and follows its size. */
+/** A map of the rocket's track. Fills its container and follows its size. */
 export function TrackMap({
   frames,
-  pings,
+  limit,
   follow,
   zoomControl = 'bottomright',
   ref,
 }: {
   frames: readonly ParsedFrame[]
-  /** How many of the newest fixes to draw. */
-  pings: number
-  /** Pan to each new fix. */
+  /** How many of the newest positions to draw; Infinity for all of them. */
+  limit: number
+  /** Pan to each new position. */
   follow: boolean
   zoomControl?: L.ControlPosition
   ref?: Ref<TrackMapHandle>
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
-  const layerRef = useRef<L.LayerGroup | null>(null)
+  const drawnRef = useRef<Drawn | null>(null)
 
   const shown = useMemo(() => {
-    const out: ParsedFrame[] = []
-    for (let i = frames.length - 1; i >= 0 && out.length < pings; i--) if (hasGps(frames[i])) out.push(frames[i])
-    return out // newest first
-  }, [frames, pings])
-  const latest = shown[0] ?? null
+    const track = frames.filter(hasPosition) // oldest first
+    return track.length > limit ? track.slice(-limit) : track
+  }, [frames, limit])
+  const latest = shown.at(-1) ?? null
 
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const map = L.map(el, { ...INITIAL_VIEW, zoomControl: false })
+    const map = L.map(el, { ...INITIAL_VIEW, zoomControl: false, preferCanvas: true })
     L.tileLayer(tileUrl(readSetting('mapApiKey')), { attribution: ATTRIBUTION, maxZoom: 21, errorTileUrl: BLANK_TILE }).addTo(map)
     L.control.zoom({ position: zoomControl }).addTo(map)
     mapRef.current = map
-    layerRef.current = L.layerGroup().addTo(map)
+    drawnRef.current = { track: L.layerGroup().addTo(map), head: L.layerGroup().addTo(map), line: null, last: null }
     const observer = new ResizeObserver(() => map.invalidateSize())
     observer.observe(el)
     return () => {
       observer.disconnect()
       map.remove()
       mapRef.current = null
-      layerRef.current = null
+      drawnRef.current = null
     }
   }, [zoomControl])
 
   useEffect(() => {
-    if (layerRef.current) drawPings(layerRef.current, shown)
-  }, [shown])
+    const d = drawnRef.current
+    if (!d) return
+    // Frames are the same objects from one update to the next, until the screens reset.
+    const at = limit === Infinity && d.last ? shown.lastIndexOf(d.last) : -1
+    if (at === -1) {
+      d.track.clearLayers()
+      d.line = d.last = null
+    }
+    extendTrack(d, shown.slice(at + 1))
+    drawHead(d, shown)
+  }, [shown, limit, zoomControl])
 
   useEffect(() => {
-    if (follow && latest && mapRef.current) mapRef.current.panTo(position(latest), { animate: true, duration: 0.5 })
+    if (follow && latest && mapRef.current) mapRef.current.panTo(latLng(latest), { animate: true, duration: 0.5 })
   }, [follow, latest])
 
   useImperativeHandle(ref, () => ({
     snap() {
       const map = mapRef.current
-      if (latest && map) map.setView(position(latest), map.getZoom(), { animate: true })
+      if (latest && map) map.setView(latLng(latest), map.getZoom(), { animate: true })
     },
   }), [latest])
 

@@ -28,6 +28,8 @@ npm run build
 src/
   shared/              used by main, preload and renderer
     packet.ts          packet layout: decoding and display, driven by PACKET_FIELDS
+    device.ts          what the app needs from any tracker, whichever it is (position, link timing)
+    reperix.ts         the Reperix's answers to device.ts
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together

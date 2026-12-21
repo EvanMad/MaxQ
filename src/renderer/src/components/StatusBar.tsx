@@ -3,36 +3,23 @@ import { History, Pause, Play, Plug, PlugZap, Square, X } from 'lucide-react'
 import { EndFlightDialog } from '@/components/FlightDialogs'
 import { useConnection } from '@/context/ConnectionContext'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
-import { formatDuration, useReplay } from '@/state/replay'
+import { useFreshnessClock, type Freshness } from '@/state/freshness'
+import { formatDuration, formatLength, useReplay } from '@/state/replay'
 import { useFrames } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 import { flightState } from '@shared/packet'
 
 const BLINK_MS = 350
 
-function timeSince(date: Date): string {
-  const s = Math.floor((Date.now() - date.getTime()) / 1000)
-  if (s < 5)  return 'just now'
-  if (s < 60) return `${s}s ago`
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`
-  return `${Math.floor(s / 3600)}h ago`
-}
-
-/** When the last frame arrived, and whether one arrived just now. Cleared when the screens reset. */
-function useLinkActivity() {
-  const [lastPacketAt, setLastPacketAt] = useState<Date | null>(null)
+/** Whether a frame arrived just now. */
+function useBlink(): boolean {
   const [blink, setBlink] = useState(false)
 
   useEffect(() => {
     if (!window.api) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const off = window.api.onTelemetry(event => {
-      if (event.type === 'reset') {
-        setLastPacketAt(null)
-        return
-      }
       if (event.type !== 'frame') return
-      setLastPacketAt(new Date())
       setBlink(true)
       clearTimeout(timer)
       timer = setTimeout(() => setBlink(false), BLINK_MS)
@@ -43,7 +30,7 @@ function useLinkActivity() {
     }
   }, [])
 
-  return { lastPacketAt, blink }
+  return blink
 }
 
 /** Re-renders the caller every `ms` while `active`, so relative times stay current. */
@@ -65,20 +52,25 @@ const smallButton = 'flex items-center gap-1.5 rounded-md border px-3 py-1.5 tex
 export default function StatusBar() {
   const replay = useReplay()
   const flight = useFlight()
-  const activity = useLinkActivity()
-  useTick(1000, activity.lastPacketAt !== null || flight !== null)
+  const blink = useBlink()
+  const link = useFreshnessClock()
+  useTick(1000, flight !== null)
 
   return (
     <div
       className={cn(
         'flex h-11 flex-shrink-0 items-center gap-3 border-b px-4',
-        flight ? 'border-red-500/30 bg-red-500/[0.04]' : 'border-border bg-background',
+        !flight && replay.status === 'empty' ? 'border-border bg-background'
+        : link.level === 'late' ? 'border-amber-500/60 bg-amber-500/15'
+        : link.level === 'lost' ? 'border-red-500/70 bg-red-500/20'
+        : flight ? 'border-red-500/30 bg-red-500/[0.04]'
+        : 'border-border bg-background',
       )}
     >
       {replay.status !== 'empty' ? (
-        <ReplayStatus name={replay.name} {...activity} />
+        <ReplayStatus name={replay.name} link={link} blink={blink} />
       ) : flight ? (
-        <FlightStatus name={flight.name} startedAt={flight.startedAt} {...activity} />
+        <FlightStatus name={flight.name} startedAt={flight.startedAt} link={link} blink={blink} />
       ) : (
         <IdleStatus />
       )}
@@ -97,15 +89,21 @@ function RocketState() {
   )
 }
 
-function LastPacket({ at }: { at: Date | null }) {
-  if (!at) return null
+/** Time since the last packet, as a warning once packets are overdue. */
+function LinkAge({ link: { level, ageMs } }: { link: Freshness }) {
+  if (ageMs === null) return null
+  if (level === 'live') {
+    return (
+      <>
+        <span className="text-muted-foreground/30">·</span>
+        <span className="text-xs text-muted-foreground/60">last packet just now</span>
+      </>
+    )
+  }
   return (
-    <>
-      <span className="text-muted-foreground/30">·</span>
-      <span className="text-xs text-muted-foreground/60">
-        last packet <span className="tabular-nums">{timeSince(at)}</span>
-      </span>
-    </>
+    <span className={cn('whitespace-nowrap text-xs font-semibold tabular-nums', level === 'lost' ? 'text-red-500' : 'text-amber-500')}>
+      {level === 'lost' ? 'Signal lost' : 'No packets'} · {formatLength(ageMs)}
+    </span>
   )
 }
 
@@ -137,12 +135,12 @@ function IdleStatus() {
 function FlightStatus({
   name,
   startedAt,
-  lastPacketAt,
+  link,
   blink,
 }: {
   name: string
   startedAt: string
-  lastPacketAt: Date | null
+  link: Freshness
   blink: boolean
 }) {
   const { connected, status, toggle } = useConnection()
@@ -163,11 +161,11 @@ function FlightStatus({
       <span className="mx-1 h-4 w-px bg-border" />
 
       <Dot
-        className={blink ? 'bg-green-300' : connected ? 'bg-green-500' : 'bg-muted-foreground/30'}
+        className={blink ? 'bg-green-300' : link.level === 'lost' ? 'bg-red-500' : link.level === 'late' ? 'bg-amber-500' : connected ? 'bg-green-500' : 'bg-muted-foreground/30'}
         ping={blink ? 'bg-green-400' : undefined}
       />
       <span className="truncate text-xs text-muted-foreground">{status}</span>
-      <LastPacket at={lastPacketAt} />
+      <LinkAge link={link} />
       <RocketState />
 
       <div className="flex-1" />
@@ -192,7 +190,7 @@ function FlightStatus({
   )
 }
 
-function ReplayStatus({ name, lastPacketAt, blink }: { name: string | null; lastPacketAt: Date | null; blink: boolean }) {
+function ReplayStatus({ name, link, blink }: { name: string | null; link: Freshness; blink: boolean }) {
   return (
     <>
       <Dot className={blink ? 'bg-blue-300' : 'bg-blue-500'} ping={blink ? 'bg-blue-400' : undefined} />
@@ -200,7 +198,7 @@ function ReplayStatus({ name, lastPacketAt, blink }: { name: string | null; last
         <History className="h-3.5 w-3.5 shrink-0 text-blue-400" />
         Replay · <span className="truncate font-medium text-foreground">{name}</span>
       </span>
-      <LastPacket at={lastPacketAt} />
+      <LinkAge link={link} />
       <RocketState />
       <div className="flex-1" />
       <ReplayControls />

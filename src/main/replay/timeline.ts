@@ -1,4 +1,4 @@
-import { REPLAY_MAX_GAP_MS, type FrameRow } from '@shared/ipc'
+import type { FrameRow } from '@shared/ipc'
 import { PAYLOAD_MIN_BYTES } from '@shared/packet'
 
 /**
@@ -6,7 +6,10 @@ import { PAYLOAD_MIN_BYTES } from '@shared/packet'
  * they can be tested.
  */
 
-export const MAX_GAP_MS = REPLAY_MAX_GAP_MS
+/** A silence longer than this, or a clock going backwards, starts a new session. */
+export const SESSION_GAP_MS = 10 * 60_000
+/** How long a replay pauses at the break between two sessions. */
+export const SESSION_BREAK_MS = 2000
 
 const DAY_MS = 86_400_000
 const TS_RE = /^(\d{1,2}):(\d{2}):(\d{2}(?:\.\d+)?)$/
@@ -21,8 +24,9 @@ export function timeOfDayMs(ts: string): number | null {
 
 /**
  * When each frame plays, in ms from the first. Timestamps carry no date, so a
- * clock that goes backwards is taken as passing midnight. Gaps are capped at
- * MAX_GAP_MS; frames with unreadable timestamps play straight after the one before.
+ * clock that goes backwards is taken as passing midnight. Silences play at
+ * their real length, since losing signal is part of the flight; only the break
+ * between two sessions is skipped, to SESSION_BREAK_MS. Frames with unreadable timestamps play straight after the one before.
  */
 export function playbackOffsets(frames: readonly Pick<FrameRow, 'ts'>[]): number[] {
   const offsets: number[] = []
@@ -33,7 +37,7 @@ export function playbackOffsets(frames: readonly Pick<FrameRow, 'ts'>[]): number
     if (t !== null && prev !== null) {
       let gap = t - prev
       if (gap < 0) gap += DAY_MS
-      elapsed += Math.min(gap, MAX_GAP_MS)
+      elapsed += gap > SESSION_GAP_MS ? SESSION_BREAK_MS : gap
     }
     if (t !== null) prev = t
     offsets.push(elapsed)
