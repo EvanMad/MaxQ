@@ -104,7 +104,7 @@ function describe(file: string, path: string, sizeBytes: number): RecordingInfo 
   try {
     const { frames, flight } = readRpd(path)
     if (frames.length === 0) {
-      return { file, sizeBytes, flight, summary: null, error: 'No frames recorded' }
+      return { file, sizeBytes, flight, summary: null, error: 'No frames' }
     }
     return { file, sizeBytes, flight, summary: summarize(frames, playbackOffsets(frames)), error: null }
   } catch (err) {

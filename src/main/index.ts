@@ -49,8 +49,7 @@ async function confirmCloseDuringFlight(win: BrowserWindow): Promise<void> {
   if (!flight) return
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning',
-    message: `“${flight.name}” is still recording`,
-    detail: 'Quitting ends the flight and disconnects the radio. Frames recorded so far are kept.',
+    message: `End “${flight.name}” and quit?`,
     buttons: ['End Flight and Quit', 'Cancel'],
     defaultId: 1,
     cancelId: 1,

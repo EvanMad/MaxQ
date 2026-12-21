@@ -65,16 +65,16 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
       const port = readSetting('serialPort')
       const baud = readSetting('baudRate')
       if (!port) {
-        setStatus('No radio port — choose one in Settings')
+        setStatus('No port set')
         return false
       }
-      setStatus(`Connecting to ${port}…`)
+      setStatus('Connecting…')
       const res = await window.api.connect(port, baud)
       if (res.ok) {
         setConnected(true)
         setStatus(`${port.split('/').pop() ?? port} @ ${baud.toLocaleString()}`)
       } else {
-        setStatus(`Connection failed: ${res.error}`)
+        setStatus(res.error)
       }
       return res.ok
     } finally {

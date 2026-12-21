@@ -1,13 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FIELD_DISPLAY } from '@shared/packet'
 import { useConnection } from '@/context/ConnectionContext'
-import { useFlight } from '@/state/flight'
 import { useFrames, type ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
 export default function RawPage() {
   const { connected } = useConnection()
-  const flight = useFlight()
   const all = useFrames()
   const frames = useMemo(() => all.toReversed(), [all]) // newest first
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -51,7 +49,7 @@ export default function RawPage() {
         <div ref={listRef} className="w-64 flex-shrink-0 overflow-y-auto border-r border-border">
           {frames.length === 0 && (
             <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-              {connected ? 'Waiting for packets…' : flight ? 'Connect the radio to start receiving' : 'Start a flight to receive packets'}
+              {connected ? 'Waiting…' : 'No packets'}
             </p>
           )}
           {frames.map(f => (
@@ -64,7 +62,7 @@ export default function RawPage() {
             <PacketDetail frame={selected} />
           ) : (
             <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-              Select a packet to inspect
+              Select a packet
             </div>
           )}
         </div>

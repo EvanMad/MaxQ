@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { History, Pause, Play, Plug, PlugZap, Rocket, Square, X } from 'lucide-react'
+import { History, Pause, Play, Plug, PlugZap, Square, X } from 'lucide-react'
 import { EndFlightDialog } from '@/components/FlightDialogs'
 import { useConnection } from '@/context/ConnectionContext'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
@@ -115,7 +115,7 @@ function IdleStatus() {
         onClick={openStartFlightDialog}
         className={cn(smallButton, 'border-transparent bg-primary text-primary-foreground hover:opacity-90')}
       >
-        <Rocket className="h-3.5 w-3.5" /> Start flight
+        Start flight
       </button>
     </>
   )
@@ -153,7 +153,7 @@ function FlightStatus({
         className={blink ? 'bg-green-300' : connected ? 'bg-green-500' : 'bg-muted-foreground/30'}
         ping={blink ? 'bg-green-400' : undefined}
       />
-      <span className="truncate text-xs text-muted-foreground">{connected ? status : `Radio: ${status.toLowerCase()}`}</span>
+      <span className="truncate text-xs text-muted-foreground">{status}</span>
       <LastPacket at={lastPacketAt} />
 
       <div className="flex-1" />

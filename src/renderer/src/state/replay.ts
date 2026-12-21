@@ -42,3 +42,12 @@ export function formatDuration(ms: number): string {
   const ss = String(s % 60).padStart(2, '0')
   return h > 0 ? `${h}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`
 }
+
+/** A length in words, for lists: `45s`, `22m 51s`, `1h 05m`. */
+export function formatLength(ms: number): string {
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+}

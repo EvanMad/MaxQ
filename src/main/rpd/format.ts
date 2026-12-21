@@ -55,9 +55,9 @@ function check(db: Database.Database, name: string): FlightMeta {
   }
   const version = db.pragma('user_version', { simple: true }) as number
   if (version > RPD_FORMAT_VERSION) {
-    throw new RpdError(`${name} was made by a newer version of this app (format ${version}); update the app to open it`)
+    throw new RpdError(`${name} needs a newer version of the app`)
   }
-  if (version < 1) throw new RpdError(`${name} is damaged: it has no format version`)
+  if (version < 1) throw new RpdError(`${name} is damaged`)
 
   let row: FlightRow | undefined
   try {
@@ -65,7 +65,7 @@ function check(db: Database.Database, name: string): FlightMeta {
   } catch {
     row = undefined
   }
-  if (!row) throw new RpdError(`${name} is damaged: it has no flight details`)
+  if (!row) throw new RpdError(`${name} is damaged`)
   return { name: row.name, notes: row.notes, startedAt: row.started_at, endedAt: row.ended_at }
 }
 
@@ -76,7 +76,7 @@ function withReadOnly<T>(file: string, fn: (db: Database.Database, name: string)
   try {
     db = new Database(file, { readonly: true, fileMustExist: true })
   } catch (err) {
-    throw new RpdError(`Could not open ${name}: ${(err as Error).message}`)
+    throw new RpdError(`Couldn't open ${name}`)
   }
   try {
     return fn(db, name)
@@ -84,7 +84,7 @@ function withReadOnly<T>(file: string, fn: (db: Database.Database, name: string)
     if (err instanceof RpdError) throw err
     const code = (err as { code?: string }).code
     if (code === 'SQLITE_NOTADB') throw new RpdError(`${name} is not a Reperix recording`)
-    if (code?.startsWith('SQLITE_')) throw new RpdError(`${name} is damaged: ${(err as Error).message}`)
+    if (code?.startsWith('SQLITE_')) throw new RpdError(`${name} is damaged`)
     throw err
   } finally {
     db.close()

@@ -4,7 +4,6 @@ import { buttonStyles, Dialog } from '@/components/ui/Dialog'
 import { useConnection } from '@/context/ConnectionContext'
 import { readSetting } from '@/lib/settings'
 import { closeStartFlightDialog, useFlight, useStartFlightDialogOpen } from '@/state/flight'
-import { formatDuration } from '@/state/replay'
 
 const label = 'mb-1.5 block text-xs font-medium text-muted-foreground'
 const input =
@@ -58,8 +57,7 @@ export function StartFlightDialog() {
       open={open}
       onClose={closeStartFlightDialog}
       locked={busy}
-      title="Start a new flight"
-      description="Everything the radio receives from now until you end the flight is saved to its own recording."
+      title="New flight"
     >
       <form onSubmit={submit} className="space-y-4">
         <div>
@@ -73,12 +71,11 @@ export function StartFlightDialog() {
             value={name}
             maxLength={FLIGHT_NAME_MAX}
             onChange={e => setName(e.target.value)}
-            placeholder="e.g. Reperix test launch 2"
           />
         </div>
         <div>
           <label className={label} htmlFor="flight-notes">
-            Details <span className="font-normal text-muted-foreground/60">(optional)</span>
+            Notes
           </label>
           <textarea
             id="flight-notes"
@@ -86,7 +83,7 @@ export function StartFlightDialog() {
             value={notes}
             maxLength={FLIGHT_NOTES_MAX}
             onChange={e => setNotes(e.target.value)}
-            placeholder="Location, vehicle, motor, weather…"
+            placeholder="Optional"
           />
         </div>
 
@@ -99,14 +96,14 @@ export function StartFlightDialog() {
             onChange={e => setConnectNow(e.target.checked)}
           />
           <span>
-            Connect to the radio now
+            Connect radio
             <span className="block text-xs text-muted-foreground">
               {port ? (
                 <>
-                  <span className="font-mono">{port}</span> at {baud.toLocaleString()} baud
+                  <span className="font-mono">{port.split('/').pop()}</span> @ {baud.toLocaleString()}
                 </>
               ) : (
-                'No radio port chosen: pick one in Settings, then connect from the status bar.'
+                'No port set'
               )}
             </span>
           </span>
@@ -119,7 +116,7 @@ export function StartFlightDialog() {
             Cancel
           </button>
           <button type="submit" className={buttonStyles.primary} disabled={busy || !name.trim()}>
-            Start flight
+            Start
           </button>
         </div>
       </form>
@@ -148,7 +145,6 @@ export function EndFlightDialog({ open, onClose }: { open: boolean; onClose: () 
   }
 
   if (!flight) return null
-  const elapsed = Date.now() - new Date(flight.startedAt).getTime()
 
   return (
     <Dialog
@@ -156,17 +152,10 @@ export function EndFlightDialog({ open, onClose }: { open: boolean; onClose: () 
       onClose={onClose}
       locked={busy}
       title={<>End “{flight.name}”?</>}
-      description={
-        <>
-          Recording stops and the radio disconnects. The {flight.frames.toLocaleString()} frames recorded over{' '}
-          {formatDuration(elapsed)} are kept, and the flight appears under Flights, ready to replay. What's on screen
-          stays until you start another flight or a replay.
-        </>
-      }
     >
       <div className="flex justify-end gap-2">
         <button className={buttonStyles.outline} onClick={onClose} disabled={busy}>
-          Keep recording
+          Cancel
         </button>
         <button className={buttonStyles.destructive} onClick={end} disabled={busy}>
           End flight

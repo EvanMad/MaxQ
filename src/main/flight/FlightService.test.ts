@@ -160,6 +160,6 @@ describe('FlightService', () => {
     const { file } = service.start({ name: 'Scrubbed', notes: '' })
     service.end()
     const [listed] = await new RecordingLibrary(dir).list()
-    expect(listed).toMatchObject({ file, summary: null, error: 'No frames recorded', flight: { name: 'Scrubbed' } })
+    expect(listed).toMatchObject({ file, summary: null, error: 'No frames', flight: { name: 'Scrubbed' } })
   })
 })

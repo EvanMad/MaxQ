@@ -44,7 +44,7 @@ export interface IpcDeps {
 export function registerIpcHandlers({ serial, flights, replay, library, telemetry, window }: IpcDeps): void {
   /** Only a file name the library lists, so the renderer can't name a path elsewhere. */
   const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
-  const NOT_IN_LIBRARY = 'Not a recording in the recordings folder'
+  const NOT_IN_LIBRARY = 'Recording not found'
 
   ipcMain.handle(IPC.listPorts, () => SerialService.listPorts())
 
@@ -126,7 +126,7 @@ export function registerIpcHandlers({ serial, flights, replay, library, telemetr
       await writeFile(target.filePath, csv, 'utf8')
       return { ok: true, path: target.filePath }
     } catch (err) {
-      return { ok: false, error: `Could not save: ${(err as Error).message}` }
+      return { ok: false, error: `Couldn't save: ${(err as Error).message}` }
     }
   })
 

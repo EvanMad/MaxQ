@@ -94,7 +94,7 @@ describe('RecordingLibrary', () => {
     expect(list[0]).toMatchObject({ flight: null, summary: null, error: 'a.rpd is not a Reperix recording' })
     expect(list[1]).toMatchObject({ flight: { name: 'Flight B' }, error: null, summary: { frames: 2, peakAltitude: 900 } })
     expect(list[1].sizeBytes).toBeGreaterThan(0)
-    expect(list[2]).toMatchObject({ flight: { name: 'Scrubbed' }, summary: null, error: 'No frames recorded' })
+    expect(list[2]).toMatchObject({ flight: { name: 'Scrubbed' }, summary: null, error: 'No frames' })
   })
 
   it('re-reads a file only when it changes', async () => {

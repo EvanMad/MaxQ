@@ -24,8 +24,7 @@ export default function TrackingPage() {
         </>
       ) : (
         <div className="col-span-2 row-span-2 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-          <p className="text-sm">No packets yet</p>
-          <p className="text-xs opacity-60">Connect a device to start receiving data</p>
+          <p className="text-sm">No packets</p>
         </div>
       )}
     </div>

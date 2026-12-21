@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { Map, Radio, Rocket, ScrollText, Settings, type LucideIcon } from 'lucide-react'
+import { History, Map, Radio, ScrollText, Settings, type LucideIcon } from 'lucide-react'
 import TrackingPage from '@/pages/tracking/TrackingPage'
 import MapPage from '@/pages/MapPage'
 import RawPage from '@/pages/RawPage'
@@ -14,7 +14,7 @@ export const ROUTES = [
   { id: 'tracking', label: 'Tracking', icon: Radio,      page: TrackingPage, placement: 'top' },
   { id: 'map',      label: 'Map',      icon: Map,        page: MapPage,      placement: 'top' },
   { id: 'raw',      label: 'Raw',      icon: ScrollText, page: RawPage,      placement: 'top' },
-  { id: 'flights',  label: 'Flights',  icon: Rocket,     page: FlightsPage,  placement: 'top' },
+  { id: 'flights',  label: 'Flights',  icon: History,    page: FlightsPage,  placement: 'top' },
   { id: 'settings', label: 'Settings', icon: Settings,   page: SettingsPage, placement: 'bottom' },
 ] as const satisfies readonly {
   id: string

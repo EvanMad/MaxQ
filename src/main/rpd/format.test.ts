@@ -74,7 +74,7 @@ describe('.rpd format', () => {
     expect(after.pragma('journal_mode', { simple: true })).toBe('delete') // left untouched
     after.close()
 
-    expect(() => readRpd(file('missing.rpd'))).toThrow(/Could not open missing.rpd/)
+    expect(() => readRpd(file('missing.rpd'))).toThrow(/Couldn't open missing.rpd/)
   })
 
   it('refuses newer versions and damaged files', () => {
@@ -82,13 +82,13 @@ describe('.rpd format', () => {
     let db = new Database(file('new.rpd'))
     db.pragma(`user_version = ${RPD_FORMAT_VERSION + 1}`)
     db.close()
-    expect(() => readRpdFlight(file('new.rpd'))).toThrow(/newer version of this app \(format 2\)/)
+    expect(() => readRpdFlight(file('new.rpd'))).toThrow(/new.rpd needs a newer version of the app/)
 
     RpdWriter.create(file('bad.rpd'), FLIGHT).close()
     db = new Database(file('bad.rpd'))
     db.exec('DELETE FROM flight')
     db.close()
-    expect(() => readRpd(file('bad.rpd'))).toThrow(/bad.rpd is damaged: it has no flight details/)
+    expect(() => readRpd(file('bad.rpd'))).toThrow(/bad.rpd is damaged/)
   })
 
   it('enforces the one-row flight table', () => {

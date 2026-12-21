@@ -9,16 +9,12 @@ import {
   Play,
   Plug,
   PlugZap,
-  RefreshCw,
-  Rocket,
   RotateCcw,
   Square,
   X,
 } from 'lucide-react'
 import {
-  REPLAY_MAX_GAP_MS,
   REPLAY_SPEEDS,
-  RECORDING_EXTENSION,
   type FlightInfo,
   type RecordingInfo,
   type RecordingLibraryListing,
@@ -28,7 +24,7 @@ import {
 import { EndFlightDialog } from '@/components/FlightDialogs'
 import { useConnection } from '@/context/ConnectionContext'
 import { formatDateTime, openStartFlightDialog, useFlight } from '@/state/flight'
-import { formatDuration, useReplay } from '@/state/replay'
+import { formatDuration, formatLength, useReplay } from '@/state/replay'
 import { cn } from '@/lib/utils'
 
 const sectionHeading = 'mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground'
@@ -49,12 +45,7 @@ export default function FlightsPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl space-y-10 px-8 py-10">
-        <div>
-          <h1 className="mb-2 text-xl font-semibold tracking-tight">Flights</h1>
-          <p className="text-sm text-muted-foreground">
-            Start a flight to record what the radio receives, or replay an earlier one. Replays are never recorded.
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">Flights</h1>
         {replay.status !== 'empty' ? (
           <Player replay={replay} />
         ) : (
@@ -70,19 +61,13 @@ export default function FlightsPage() {
 
 function NoFlight() {
   return (
-    <section className={cn(card, 'flex items-center gap-4 border-dashed px-5 py-5')}>
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent">
-        <Rocket className="h-5 w-5" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">No flight in progress</p>
-        <p className="text-xs text-muted-foreground">Start one before launch. Nothing the radio receives is saved until you do.</p>
-      </div>
+    <section className={cn(card, 'flex items-center gap-4 border-dashed px-5 py-4')}>
+      <p className="flex-1 text-sm text-muted-foreground">No active flight</p>
       <button
         onClick={openStartFlightDialog}
         className="flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
       >
-        Start new flight
+        Start flight
       </button>
     </section>
   )
@@ -100,14 +85,13 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
 
   return (
     <section>
-      <h2 className={sectionHeading}>Recording now</h2>
       <div className={cn(card, 'border-red-500/40 px-5 py-5')}>
         <div className="flex items-start gap-3">
           <span className="mt-1 h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold">{flight.name}</p>
             <p className="text-xs text-muted-foreground">
-              Started {formatDateTime(flight.startedAt)} ·{' '}
+              {formatDateTime(flight.startedAt)} ·{' '}
               <span className="font-mono tabular-nums">{formatDuration(elapsed)}</span>
             </p>
           </div>
@@ -116,20 +100,20 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
 
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-md bg-accent/40 px-3 py-2">
-            <dt className="text-xs text-muted-foreground">Frames recorded</dt>
+            <dt className="text-xs text-muted-foreground">Frames</dt>
             <dd className="font-mono tabular-nums">{flight.frames.toLocaleString()}</dd>
           </div>
           <div className="min-w-0 rounded-md bg-accent/40 px-3 py-2">
             <dt className="text-xs text-muted-foreground">Radio</dt>
             <dd className={cn('truncate', connected ? 'text-green-500' : 'text-muted-foreground')} title={status}>
-              {connected ? status : 'Not connected'}
+              {connected ? status : 'Disconnected'}
             </dd>
           </div>
         </dl>
 
         <div className="mt-4 flex items-center gap-2">
           <button className={outlineButton} onClick={toggle}>
-            {connected ? <><PlugZap className="h-4 w-4" /> Disconnect radio</> : <><Plug className="h-4 w-4" /> Connect radio</>}
+            {connected ? <><PlugZap className="h-4 w-4" /> Disconnect</> : <><Plug className="h-4 w-4" /> Connect</>}
           </button>
           <div className="flex-1" />
           <button
@@ -139,9 +123,6 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
             <Square className="h-3.5 w-3.5 fill-current" /> End flight
           </button>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">
-          Saving to <span className="font-mono">{flight.file}</span>. Disconnecting the radio doesn't end the flight.
-        </p>
       </div>
       <EndFlightDialog open={ending} onClose={() => setEnding(false)} />
     </section>
@@ -156,15 +137,6 @@ function sortRecordings(list: RecordingInfo[]): RecordingInfo[] {
       Number(!a.flight) - Number(!b.flight) || started(b).localeCompare(started(a)) || a.file.localeCompare(b.file),
   )
 }
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-/** `HH:MM` from `HH:MM:SS.mmm`. */
-const hhmm = (ts: string) => ts.slice(0, 5)
 
 function Library({ flight }: { flight: FlightInfo | null }) {
   const [listing, setListing] = useState<RecordingLibraryListing | null>(null)
@@ -200,53 +172,42 @@ function Library({ flight }: { flight: FlightInfo | null }) {
     setError(null)
     setNotice(null)
     const res = await window.api.library.exportCsv(file)
-    if (res.ok) setNotice(`Exported to ${res.path}`)
+    if (res.ok) setNotice(`Saved ${res.path.split(/[\\/]/).pop()}`)
     else if (res.error) setError(res.error)
   }
 
   const recordings = listing ? sortRecordings(listing.recordings) : []
-  const folderName = listing?.dir.split(/[\\/]/).filter(Boolean).pop() ?? ''
   const locked = flight !== null || loading !== null
 
   return (
     <section>
       <div className="mb-4 flex items-center gap-2">
         <h2 className={cn(sectionHeading, 'mb-0 flex-1')}>Recordings</h2>
-        <button className={iconButton} onClick={refresh} title="Refresh" aria-label="Refresh">
-          <RefreshCw className="h-3.5 w-3.5" />
-        </button>
         <button
-          className={cn(outlineButton, 'px-2.5 py-1.5 text-xs')}
+          className={iconButton}
           onClick={() => window.api.library.showFolder()}
-          title={listing?.dir}
+          title="Show folder"
+          aria-label="Show folder"
         >
           <FolderOpen className="h-3.5 w-3.5" />
-          Show folder
         </button>
         <button
           className={cn(outlineButton, 'px-2.5 py-1.5 text-xs')}
           disabled={locked}
           onClick={() => run('…', window.api.replay.openFile as () => Promise<ReplayLoadResult>)}
         >
-          Open {RECORDING_EXTENSION} file…
+          Open…
         </button>
       </div>
 
-      {flight && <p className="mb-3 text-xs text-muted-foreground">End the flight to replay a recording.</p>}
       {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
       {notice && <p className="mb-3 truncate text-xs text-muted-foreground" title={notice}>{notice}</p>}
 
       <div className={cn(card, 'divide-y divide-border overflow-hidden')}>
         {listing === null ? (
-          <p className="px-4 py-6 text-center text-sm text-muted-foreground">Reading recordings…</p>
+          <p className="px-4 py-6 text-center text-sm text-muted-foreground">Loading…</p>
         ) : recordings.length === 0 ? (
-          <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-            <p>No recordings yet.</p>
-            <p className="mt-1 text-xs">
-              Flights you record appear here, as <span className="font-mono">{RECORDING_EXTENSION}</span> files in{' '}
-              <span className="font-mono">{folderName}/</span>.
-            </p>
-          </div>
+          <p className="px-4 py-6 text-center text-sm text-muted-foreground">No recordings</p>
         ) : (
           recordings.map(r => (
             <RecordingRow
@@ -261,12 +222,6 @@ function Library({ flight }: { flight: FlightInfo | null }) {
           ))
         )}
       </div>
-      {listing && recordings.length > 0 && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          From <span className="font-mono" title={listing.dir}>{folderName}/</span>.
-          {flight && ' The flight being recorded appears here when it ends.'}
-        </p>
-      )}
     </section>
   )
 }
@@ -290,25 +245,16 @@ function RecordingRow({
   const f = r.flight
   const interrupted = f !== null && f.endedAt === null
 
-  const facts: string[] = []
-  if (s) {
-    facts.push(formatDuration(s.durationMs), `${s.frames.toLocaleString()} frames`)
-    if (s.sessions > 1) facts.push(`${s.sessions} sessions`)
-    else if (s.firstTime && s.lastTime) facts.push(`${hhmm(s.firstTime)}–${hhmm(s.lastTime)} UTC`)
-  } else {
-    facts.push(r.error ?? 'Can’t be replayed')
-  }
-  facts.push(formatSize(r.sizeBytes))
+  const facts = s ? `${formatLength(s.durationMs)} · ${s.frames.toLocaleString()} frames` : r.error
 
   return (
     <div className="flex items-center">
       <button
         onClick={onPlay}
         disabled={disabled || !s}
-        title={f ? `${r.file}${f.notes ? `\n\n${f.notes}` : ''}` : r.file}
+        title={f?.notes || undefined}
         className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50 disabled:cursor-default disabled:hover:bg-transparent"
       >
-        <Rocket className={cn('h-4 w-4 shrink-0', s ? 'text-muted-foreground' : 'text-muted-foreground/40')} />
         <div className={cn('min-w-0 flex-1', !s && 'opacity-50')}>
           <div className="flex items-baseline gap-2">
             <p className={cn('truncate text-sm font-medium', !f && 'font-mono')}>{f?.name ?? r.file}</p>
@@ -319,7 +265,7 @@ function RecordingRow({
               </span>
             )}
           </div>
-          <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">{facts.join(' · ')}</p>
+          <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">{facts}</p>
           {f?.notes && <p className="mt-0.5 truncate text-xs text-muted-foreground/70">{f.notes}</p>}
         </div>
         {s && (
@@ -330,13 +276,12 @@ function RecordingRow({
                 {s.peakAltitude.toLocaleString()} m
               </span>
             )}
-            <span
-              className={cn('flex items-center gap-1', s.gpsFrames === 0 && 'opacity-40')}
-              title={s.gpsFrames > 0 ? `GPS position in ${s.gpsFrames.toLocaleString()} frames` : 'No GPS fix'}
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              {s.gpsFrames > 0 ? 'GPS' : 'No GPS'}
-            </span>
+            {s.gpsFrames > 0 && (
+              <span className="flex items-center gap-1" title="GPS">
+                <MapPin className="h-3.5 w-3.5" />
+                GPS
+              </span>
+            )}
             {loading ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />
             ) : (
@@ -350,7 +295,6 @@ function RecordingRow({
           onClick={onResume}
           disabled={disabled}
           className="mr-3 shrink-0 rounded-md border border-amber-500/50 px-2.5 py-1 text-xs font-medium text-amber-500 transition-colors hover:bg-amber-500/10 disabled:pointer-events-none disabled:opacity-40"
-          title="Continue recording into this flight"
         >
           Resume
         </button>
@@ -359,7 +303,7 @@ function RecordingRow({
         <button
           onClick={onExport}
           className={cn(iconButton, 'mr-2 shrink-0')}
-          title="Export as CSV"
+          title="Export CSV"
           aria-label={`Export ${f?.name ?? r.file} as CSV`}
         >
           <FileDown className="h-4 w-4" />
@@ -383,13 +327,12 @@ function Player({ replay }: { replay: ReplayState }) {
 
   return (
     <section>
-      <h2 className={sectionHeading}>Now playing</h2>
       <div className={cn(card, 'px-5 py-5')}>
         <div className="mb-5 flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate font-mono text-sm font-medium">{replay.name}</p>
+            <p className="truncate text-base font-semibold">{replay.name}</p>
             <p className="text-xs text-muted-foreground">
-              {replay.total.toLocaleString()} frames · {formatDuration(replay.durationMs)}
+              {replay.total.toLocaleString()} frames
             </p>
           </div>
           <button
@@ -397,7 +340,7 @@ function Player({ replay }: { replay: ReplayState }) {
             className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent"
           >
             <X className="h-3.5 w-3.5" />
-            Close replay
+            Close
           </button>
         </div>
 
@@ -423,9 +366,9 @@ function Player({ replay }: { replay: ReplayState }) {
             <span className="text-muted-foreground"> / {formatDuration(replay.durationMs)}</span>
           </div>
           <div className="ml-auto text-right text-xs text-muted-foreground">
-            {replay.status === 'finished' ? 'Finished' : replay.frameTime ? (
-              <>recorded at <span className="font-mono">{replay.frameTime}</span> UTC</>
-            ) : 'Ready'}
+            {replay.status === 'finished' ? 'Finished' : replay.frameTime && (
+              <span className="font-mono">{replay.frameTime.slice(0, 8)} UTC</span>
+            )}
           </div>
         </div>
 
@@ -441,9 +384,6 @@ function Player({ replay }: { replay: ReplayState }) {
           className="w-full accent-blue-500"
           aria-label="Seek"
         />
-        <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-          Frame {shown.toLocaleString()} of {replay.total.toLocaleString()}
-        </p>
 
         {/* Speed */}
         <div className="mt-5 flex items-center gap-3">
@@ -464,11 +404,6 @@ function Player({ replay }: { replay: ReplayState }) {
           </div>
         </div>
       </div>
-
-      <p className="mt-3 text-xs text-muted-foreground">
-        Pauses longer than {REPLAY_MAX_GAP_MS / 1000} s are shortened. Switch to Tracking or Map to watch; the status bar
-        has controls too.
-      </p>
     </section>
   )
 }
