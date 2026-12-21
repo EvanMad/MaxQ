@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import type { ParsedFrame } from '@/state/telemetry'
 import type { Size } from '../layout'
-import { SERIES, WINDOWS, formatValue, seriesByKey } from '../series'
+import { SERIES, WINDOWS, formatValue, latestValue, seriesByKey, type Series } from '../series'
 import { SeriesPanel } from './SeriesPanel'
 import { ValuePanel } from './ValuePanel'
 import { RollPanel } from './RollPanel'
@@ -43,6 +43,13 @@ const altitude = seriesByKey('altitude')
 const speed = seriesByKey('speed')
 const agl = seriesByKey('agl')
 const accel = seriesByKey('accel')
+const maxAltitude = seriesByKey('maxAltitude')
+const maxSpeed = seriesByKey('maxSpeed')
+
+/** The tracker's maximum, or the current value if higher: each maximum is only sent every few packets. */
+function peakSoFar(max: Series, current: Series, frames: readonly ParsedFrame[]): number {
+  return Math.max(latestValue(max, frames) ?? -Infinity, latestValue(current, frames) ?? -Infinity)
+}
 
 /**
  * Every kind of panel a page can show. Saved layouts refer to these
@@ -55,7 +62,7 @@ export const PANEL_TYPES = {
       const latest = frames.at(-1)
       return (
         <SeriesPanel frames={frames} series={altitude} seconds={Number(c.window)}
-          aside={latest && `AGL ${formatValue(agl, agl.get(latest))} m`} />
+          aside={latest && `AGL ${formatValue(agl, agl.get(latest))} m · Max ${formatValue(maxAltitude, peakSoFar(maxAltitude, altitude, frames))} m`} />
       )
     },
   },
@@ -65,7 +72,7 @@ export const PANEL_TYPES = {
       const latest = frames.at(-1)
       return (
         <SeriesPanel frames={frames} series={speed} seconds={Number(c.window)}
-          aside={latest && `${formatValue(accel, accel.get(latest))} m/s²`} />
+          aside={latest && `${formatValue(accel, accel.get(latest))} m/s² · Max ${formatValue(maxSpeed, peakSoFar(maxSpeed, speed, frames))} m/s`} />
       )
     },
   },

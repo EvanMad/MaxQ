@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIELD_DISPLAY, PACKET_FIELDS, PAYLOAD_MIN_BYTES, decodePayload, hexToBytes } from './packet'
+import { FIELD_DISPLAY, PACKET_FIELDS, PAYLOAD_MIN_BYTES, decodePayload, flightState, hexToBytes } from './packet'
 
 // Expected values come from decode_payload() in parser.py, an independent implementation.
 const STANDBY_HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
@@ -13,7 +13,7 @@ describe('decodePayload', () => {
       angle: 127, roll: 0, accelGlob: 9.7,
       gpsState: 1, gpsSats: 0, gpsHdop: 0,
       battVolt: 4008, blackbox: 0, config: 65, sysstate: 0,
-      message: 'A',
+      maxAltitude: 0, maxSpeed: null, maxAccel: null, message: '',
     })
   })
 
@@ -39,6 +39,25 @@ describe('decodePayload', () => {
     const bytes = new Uint8Array(48)
     bytes.set(new TextEncoder().encode(' hi\0junk'), 40)
     expect(decodePayload(bytes).message).toBe('hi')
+  })
+
+  it('reads the rotating peak values', () => {
+    const peaks = (tail: string) => {
+      const { maxAltitude, maxSpeed, maxAccel, message } = decodePayload(hexToBytes(STANDBY_HEX.slice(0, 80) + tail))
+      return { maxAltitude, maxSpeed, maxAccel, message }
+    }
+    const none = { maxAltitude: null, maxSpeed: null, maxAccel: null, message: '' }
+    // As sent in the 19 Jun 2026 flight, where altitude read 4149 and speed 818 at the time.
+    expect(peaks('4112A200')).toEqual({ ...none, maxAltitude: 4149 })
+    expect(peaks('53F41F00')).toEqual({ ...none, maxSpeed: 818 })
+    expect(peaks('47170800')).toEqual({ ...none, maxAccel: 207.1 })
+    expect(peaks('41F6FFFF')).toEqual({ ...none, maxAltitude: -1 })
+    expect(peaks('6F6B0000')).toEqual({ ...none, message: 'ok' })
+    expect(peaks('')).toEqual(none)
+  })
+
+  it('names the flight states seen so far, and no others', () => {
+    expect([0, 1, 2, 5].map(flightState)).toEqual(['Pad', 'Ascent', 'Descent', 'Unknown (5)'])
   })
 
   it('rejects payloads shorter than the struct', () => {
@@ -73,7 +92,7 @@ describe('FIELD_DISPLAY', () => {
     const shown = Object.fromEntries(FIELD_DISPLAY.map(f => [f.label, f.render(p)]))
     expect(shown).toMatchObject({
       'Time (MPU)': '1462731 ms',
-      Status: '0x00',
+      Status: 'Pad',
       'GPS Lat': '58.608356°',
       'GPS Lng': '-4.942988°',
       Altitude: '-2 m',
@@ -81,7 +100,7 @@ describe('FIELD_DISPLAY', () => {
       Battery: '3943 mV (3.943 V)',
       Config: '0x41',
       'Sys State': '0x0000',
-      Message: 'A',
+      Message: 'Max altitude 0 m',
     })
     expect(FIELD_DISPLAY.at(-1)!.key).toBe('message')
   })

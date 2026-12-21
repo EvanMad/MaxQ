@@ -1,6 +1,6 @@
 import { SerialPort } from 'serialport'
 import type { ConnectResult } from '@shared/ipc'
-import { FrameDecoder } from './framing'
+import { FrameDecoder, type FramingEvent } from './framing'
 
 export interface SerialHandlers {
   onFrame(hex: string, rssi: number | null, snr: number | null): void
@@ -14,11 +14,15 @@ export interface SerialHandlers {
 const START_COMMAND = 'start101Reperix\n'
 /** Give the device time to settle after opening before sending the start command. */
 const START_DELAY_MS = 300
+/** After this long without data, a frame still waiting for its end is taken as it is. */
+const QUIET_MS = 250
 
 /** Owns the single connection to the ground-station radio. */
 export class SerialService {
   private port: SerialPort | null = null
   private startTimer: ReturnType<typeof setTimeout> | undefined
+  private quietTimer: ReturnType<typeof setTimeout> | undefined
+  private decoder = new FrameDecoder()
 
   constructor(private readonly handlers: SerialHandlers) {}
 
@@ -43,14 +47,13 @@ export class SerialService {
     }
 
     this.port = sp
-    const decoder = new FrameDecoder()
+    this.decoder = new FrameDecoder()
 
     sp.on('data', (chunk: Buffer) => {
       if (this.port !== sp) return // disconnecting; drop the rest
-      for (const ev of decoder.push(chunk.toString('ascii'))) {
-        if (ev.kind === 'frame') this.handlers.onFrame(ev.hex, ev.rssi, ev.snr)
-        else this.handlers.onStatus(ev.token)
-      }
+      this.emit(this.decoder.push(chunk.toString('ascii')))
+      clearTimeout(this.quietTimer)
+      this.quietTimer = setTimeout(() => this.flush(), QUIET_MS)
     })
 
     sp.on('error', err => {
@@ -62,6 +65,7 @@ export class SerialService {
     // Ignore the close a disconnect() causes, including one from a later connect().
     sp.on('close', () => {
       if (this.port !== sp) return
+      this.flush()
       this.port = null
       this.handlers.onUnexpectedClose()
     })
@@ -76,9 +80,23 @@ export class SerialService {
   /** Closes the port, if one is open, and waits until it has closed. */
   async disconnect(): Promise<void> {
     clearTimeout(this.startTimer)
+    this.flush() // before anything async, so the last frame is saved even while quitting
     const sp = this.port
     this.port = null
     if (sp?.isOpen) await new Promise<void>(resolve => sp.close(() => resolve()))
+  }
+
+  private emit(events: FramingEvent[]): void {
+    for (const ev of events) {
+      if (ev.kind === 'frame') this.handlers.onFrame(ev.hex, ev.rssi, ev.snr)
+      else this.handlers.onStatus(ev.token)
+    }
+  }
+
+  /** Emits a frame still waiting in the decoder. */
+  private flush(): void {
+    clearTimeout(this.quietTimer)
+    if (this.port) this.emit(this.decoder.flush())
   }
 }
 

@@ -26,22 +26,38 @@ function feed(text: string, sizes: number[]): FramingEvent[] {
 }
 
 describe('FrameDecoder', () => {
-  it('emits every frame whose end is known (the last waits for the next marker)', () => {
+  it('emits every frame, including the last, without waiting for another', () => {
     const evs = new FrameDecoder().push(DEMO)
-    expect(frames(evs)).toHaveLength(4)
+    expect(frames(evs)).toHaveLength(5)
     expect(frames(evs)[0]).toEqual({
       kind: 'frame',
       hex: '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000',
       rssi: -106,
       snr: -2,
     })
-    expect(frames(evs).map(f => f.kind === 'frame' && f.snr)).toEqual([-2, -1, -2, -2])
+    expect(frames(evs).map(f => f.kind === 'frame' && f.snr)).toEqual([-2, -1, -2, -2, -2])
   })
 
-  it('emits the last frame once the next marker arrives', () => {
+  it('emits a frame as soon as its SNR is complete, and only once', () => {
+    const line = `RB${'00'.repeat(40)}|Grssi-102/Gsnr-1`
     const d = new FrameDecoder()
-    d.push(DEMO)
-    expect(frames(d.push('RB'))).toHaveLength(1)
+    expect(frames(d.push(line))).toEqual([]) // the SNR may have more digits to come
+    expect(frames(d.push('2'))).toEqual([])
+    expect(frames(d.push('\n'))).toEqual([{ kind: 'frame', hex: '00'.repeat(40), rssi: -102, snr: -12 }])
+    expect(frames(d.push('\n'))).toEqual([])
+    expect(d.flush()).toEqual([])
+    expect(frames(d.push(`${line}\n`))).toHaveLength(1)
+  })
+
+  it('flushes a frame with nothing after it, but not half a payload', () => {
+    const d = new FrameDecoder()
+    d.push(`RB${'00'.repeat(40)}|Grssi-102/Gsnr-12`)
+    expect(d.flush()).toEqual([{ kind: 'frame', hex: '00'.repeat(40), rssi: -102, snr: -12 }])
+    expect(d.flush()).toEqual([])
+
+    d.push(`RB${'00'.repeat(20)}`)
+    expect(d.flush()).toEqual([])
+    expect(frames(d.push(`${'00'.repeat(20)}|Grssi-1/Gsnr2\n`))).toHaveLength(1) // the rest still completes it
   })
 
   it.each([[1], [3], [7, 2, 13], [64], [4096]])('gives the same result however the stream is split (%j)', (...sizes) => {

@@ -1,5 +1,5 @@
 import type { FlightMeta, FrameRow } from '@shared/ipc'
-import { PACKET_FIELDS, decodePayload, hexToBytes } from '@shared/packet'
+import { PACKET_FIELDS, PEAK_KEYS, decodePayload, hexToBytes } from '@shared/packet'
 import { receivedAtTimes } from '../replay/timeline'
 
 /**
@@ -10,7 +10,9 @@ import { receivedAtTimes } from '../replay/timeline'
  *   received_at  UTC receive time, ISO 8601
  *   t_s          seconds since the first frame
  *   rssi, snr    radio link quality at the ground station (dBm, dB)
- *   uid … sysstate, message   decoded payload fields, in src/shared/packet.ts units
+ *   uid … sysstate   decoded payload fields, in src/shared/packet.ts units
+ *   maxAltitude, maxSpeed, maxAccel   the tracker's own maximums; each packet carries one, the others are blank
+ *   message      other text sent in place of a maximum
  *   raw_hex      the payload as received
  */
 export const CSV_COLUMNS = [
@@ -20,6 +22,7 @@ export const CSV_COLUMNS = [
   'rssi',
   'snr',
   ...PACKET_FIELDS.map(f => f.key),
+  ...PEAK_KEYS,
   'message',
   'raw_hex',
 ] as const
@@ -53,6 +56,7 @@ export function recordingToCsv(flight: FlightMeta, frames: readonly FrameRow[]):
         f.rssi,
         f.snr,
         ...PACKET_FIELDS.map(field => packet[field.key]),
+        ...PEAK_KEYS.map(k => packet[k]),
         packet.message,
         f.raw_hex,
       ]

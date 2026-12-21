@@ -6,10 +6,10 @@ import { PAYLOAD_MIN_BYTES } from '@shared/packet'
  * The stream looks like:
  *   GstartOk262   RB<hex payload>|Grssi-106/Gsnr-2   RB<hex payload>|Grssi...
  *
- * A frame runs from one `RB` marker to the next, so it is only emitted once
- * the following marker has arrived: that guarantees its trailing RSSI/SNR
- * metadata is complete. The last frame in a stream therefore waits for the
- * next one.
+ * A frame is emitted as soon as its RSSI/SNR metadata is known to be complete:
+ * when any character follows the SNR's digits. It never waits for the next
+ * frame, which after a loss of signal may never come. A frame whose metadata is
+ * missing or damaged ends at the next `RB` marker, or at flush().
  */
 
 export type FramingEvent =
@@ -18,6 +18,8 @@ export type FramingEvent =
 
 const MARKER = 'RB'
 const META_RE = /Grssi(-?\d+)\/Gsnr(-?\d+)/
+/** A frame with complete metadata: the character after the SNR shows its digits have all arrived. */
+const COMPLETE_FRAME_RE = /^RB[^|]*\|[^|]*?Grssi-?\d+\/Gsnr-?\d+(?=\D)/
 /** A status token, emitted only once something ends it, so it is never cut short. */
 const TOKEN_RE = /G(?:startOk|error|stop|busy)[^\s|]*(?=[\s|])/g
 const NON_HEX_RE = /[^0-9a-fA-F]/g
@@ -45,16 +47,34 @@ export class FrameDecoder {
     let consumed = 0
     while (start !== -1) {
       const next = this.buf.indexOf(MARKER, start + MARKER.length)
-      if (next === -1) break
-      const frame = parseFrame(this.buf.slice(start, next))
+      let end = next
+      if (next === -1) {
+        const complete = COMPLETE_FRAME_RE.exec(this.buf.slice(start))
+        if (!complete) break
+        end = start + complete[0].length
+      }
+      const frame = parseFrame(this.buf.slice(start, end))
       if (frame) events.push(frame)
-      consumed = next
+      consumed = end
       start = next
     }
 
     this.drop(consumed)
     if (this.buf.length > MAX_BUFFER) this.drop(this.buf.length - KEEP_ON_OVERFLOW)
     return events
+  }
+
+  /**
+   * Emits the frame still waiting for its end, if its payload has arrived. For
+   * when the stream has gone quiet or closed, so nothing more of it is coming.
+   */
+  flush(): FramingEvent[] {
+    const start = this.buf.indexOf(MARKER)
+    if (start === -1) return []
+    const frame = parseFrame(this.buf.slice(start))
+    if (!frame) return []
+    this.drop(this.buf.length)
+    return [frame]
   }
 
   private drop(n: number): void {
