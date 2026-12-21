@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'fs'
 import { basename, join } from 'path'
-import type { Device } from '@shared/device'
+import { toDevice, type Device } from '@shared/device'
 import type { StreamEvent } from '@shared/drivers'
 import {
   FLIGHT_NAME_MAX,
@@ -96,7 +96,7 @@ export class FlightService {
     const stem = base.slice(0, -RECORDING_EXTENSION.length)
     for (let n = 2; existsSync(path); n++) path = join(this.opts.dir, `${stem}-${n}${RECORDING_EXTENSION}`)
 
-    const meta: FlightMeta = { name, notes, startedAt: at.toISOString(), endedAt: null, devices }
+    const meta: FlightMeta = { name, notes, startedAt: at.toISOString(), endedAt: null, devices: devices.map(toDevice) }
     this.current = { store: RpdWriter.create(path, meta), path, meta, frames: 0 }
     this.emit()
     return this.active!
@@ -128,6 +128,15 @@ export class FlightService {
     }
   }
 
+  /** Makes a device part of the active flight, or updates it. Throws if it can't be. */
+  putDevice(device: Device): void {
+    const c = this.current
+    if (!c) throw new Error('Start a flight first')
+    c.store.putDevice(device)
+    c.meta = c.store.flight()
+    this.emit()
+  }
+
   /** Saves a message into the active flight. Returns it if it is a packet; null for anything else, or without a flight. */
   record(device: string, ts: string, { kind, raw }: Pick<StreamEvent, 'kind' | 'raw'>): FrameRow | null {
     const c = this.current
@@ -139,7 +148,7 @@ export class FlightService {
     return row
   }
 
-  /** The active flight's most recent packets, newest first. */
+  /** The active flight's most recent packets, up to `limit` from each device, newest first. */
   recent(limit: number): FrameRow[] {
     return this.current?.store.recent(limit) ?? []
   }

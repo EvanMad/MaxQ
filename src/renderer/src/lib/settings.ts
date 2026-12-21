@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 
 /** Settings kept in localStorage as JSON. Keys match what earlier versions saved. */
 const SETTINGS = {
+  /** The radio's, from before devices had their own. Only read, to set up the first device. */
   serialPort: { key: 'serial-port', fallback: '' },
   baudRate:   { key: 'baud-rate',   fallback: 115200 },
   /** The order of the fixed pages at the bottom of the sidebar, by route id. */

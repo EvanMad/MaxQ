@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { FLIGHT_NAME_MAX, FLIGHT_NOTES_MAX } from '@shared/ipc'
 import { buttonStyles, Dialog } from '@/components/ui/Dialog'
-import { useConnection } from '@/context/ConnectionContext'
-import { readSetting } from '@/lib/settings'
+import { cn } from '@/lib/utils'
+import { useDevices } from '@/state/devices'
 import { closeStartFlightDialog, useFlight, useStartFlightDialogOpen } from '@/state/flight'
 
 const label = 'mb-1.5 block text-xs font-medium text-muted-foreground'
@@ -12,16 +12,12 @@ const input =
 /** Mounted once, at the app root; opened with `openStartFlightDialog()`. */
 export function StartFlightDialog() {
   const open = useStartFlightDialogOpen()
-  const { connect } = useConnection()
+  const devices = useDevices().filter(d => d.enabled)
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
-  const [connectNow, setConnectNow] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-
-  const port = open ? readSetting('serialPort') : ''
-  const baud = open ? readSetting('baudRate') : 0
 
   // Fresh form each time it opens.
   useEffect(() => {
@@ -29,7 +25,6 @@ export function StartFlightDialog() {
     setName('')
     setNotes('')
     setError(null)
-    setConnectNow(true)
     requestAnimationFrame(() => nameRef.current?.focus())
   }, [open])
 
@@ -45,8 +40,6 @@ export function StartFlightDialog() {
         return
       }
       closeStartFlightDialog()
-      // A failed connection shows in the status bar; the flight stays started.
-      if (connectNow && port) void connect()
     } finally {
       setBusy(false)
     }
@@ -87,27 +80,17 @@ export function StartFlightDialog() {
           />
         </div>
 
-        <label className="flex items-start gap-2.5 rounded-md border border-border px-3 py-2.5 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 accent-primary"
-            checked={connectNow && !!port}
-            disabled={!port}
-            onChange={e => setConnectNow(e.target.checked)}
-          />
-          <span>
-            Connect radio
-            <span className="block text-xs text-muted-foreground">
-              {port ? (
-                <>
-                  <span className="font-mono">{port.split('/').pop()}</span> @ {baud.toLocaleString()}
-                </>
-              ) : (
-                'No port set'
-              )}
-            </span>
-          </span>
-        </label>
+        <ul className="divide-y divide-border rounded-md border border-border text-sm">
+          {devices.map(d => (
+            <li key={d.id} className="flex items-baseline gap-3 px-3 py-2">
+              <span className="min-w-0 flex-1 truncate">{d.name}</span>
+              <span className={cn('truncate text-xs text-muted-foreground', d.port ? 'font-mono' : 'text-amber-500')}>
+                {d.port ? d.port.split('/').pop() : 'No port set'}
+              </span>
+            </li>
+          ))}
+          {devices.length === 0 && <li className="px-3 py-2 text-muted-foreground">No devices switched on</li>}
+        </ul>
 
         {error && <p className="text-xs text-destructive">{error}</p>}
 
@@ -115,7 +98,7 @@ export function StartFlightDialog() {
           <button type="button" className={buttonStyles.outline} onClick={closeStartFlightDialog} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className={buttonStyles.primary} disabled={busy || !name.trim()}>
+          <button type="submit" className={buttonStyles.primary} disabled={busy || !name.trim() || devices.length === 0}>
             Start
           </button>
         </div>

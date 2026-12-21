@@ -4,63 +4,80 @@ import type { Device } from '@shared/device'
 import { driverById, type Driver, type Telemetry } from '@shared/drivers'
 
 /**
- * The renderer's one copy of telemetry: the active flight's recent frames,
+ * The renderer's one copy of telemetry: the active flight's recent frames, each
+ * device's apart,
  * then every frame as it arrives, live from the radio or from a replay. Ending
  * a flight leaves its frames here until the next flight or replay.
  * Decoded once and shared by every page, so pages keep their data when you
  * navigate away and back.
  */
 
-/** How many frames the renderer keeps. Pages that show fewer take the newest. */
+/** How many frames the renderer keeps from each device. Pages that show fewer take the newest. */
 export const HISTORY_LIMIT = FRAME_HISTORY_LIMIT
 
 /** A frame, read by its device's driver. */
 export interface ParsedFrame extends Telemetry {
   id: number
   timestamp: string
-  device: Device
+  /** Its device's id. */
+  device: string
   driver: Driver
 }
 
-/** Oldest first. Replaced, never mutated, so it can be compared by reference. */
-let frames: readonly ParsedFrame[] = []
-/** The devices of the flight or replay on screen, by id. */
-let devices: ReadonlyMap<string, Device> = new Map()
+/** What has been received from one device. */
+export interface DeviceData {
+  device: Device
+  driver: Driver
+  /** Oldest first. Replaced, never mutated, so it can be compared by reference. */
+  frames: readonly ParsedFrame[]
+  /** When its newest frame arrived, in epoch ms; null with no frames. */
+  lastReceived: number | null
+}
+
+/** The devices of the flight or replay on screen, in the order they were set up. Replaced, never mutated. */
+let data: readonly DeviceData[] = []
 const listeners = new Set<() => void>()
 let started = false
-/** When the newest frame arrived, in epoch ms; null with no frames. */
-let lastReceived: number | null = null
 
-/** Frames that arrive while history is loading; null when no load is running. */
-let pending: FrameRow[] | null = null
+/** Frames that arrive while history is loading, and when; null when no load is running. */
+let pending: { row: FrameRow; at: number }[] | null = null
 /** Bumped by every reset, so a history load that finishes late is ignored. */
 let generation = 0
 
-function toParsedFrame(row: FrameRow): ParsedFrame | null {
-  const device = devices.get(row.device)
-  const driver = device && driverById(device.driver)
-  if (!driver) return null
-  const packet = driver.read(row.raw)
-  return packet && { ...packet, id: row.id, timestamp: row.ts, device, driver }
+/** Adds frames, oldest first, to their devices'. `at` is when they arrived; null if they are from before now. */
+export function addFrames(to: readonly DeviceData[], rows: readonly FrameRow[], at: number | null): readonly DeviceData[] {
+  return to.map(d => {
+    const added = rows.flatMap((row): ParsedFrame[] => {
+      const packet = row.device === d.device.id ? d.driver.read(row.raw) : null
+      return packet ? [{ ...packet, id: row.id, timestamp: row.ts, device: row.device, driver: d.driver }] : []
+    })
+    if (added.length === 0) return d
+    const frames = [...d.frames, ...added]
+    return {
+      ...d,
+      frames: frames.length > HISTORY_LIMIT ? frames.slice(-HISTORY_LIMIT) : frames,
+      lastReceived: at ?? Date.now() - msSince(added.at(-1)!.timestamp),
+    }
+  })
 }
 
-function decodeAll(rows: readonly FrameRow[]): ParsedFrame[] {
-  return rows.flatMap(r => toParsedFrame(r) ?? [])
+/** The devices in `list`, keeping what `from` already has from each. */
+export function withDevices(list: readonly Device[], from: readonly DeviceData[] = []): readonly DeviceData[] {
+  return list.flatMap((device): DeviceData[] => {
+    const driver = driverById(device.driver)
+    const { frames = [], lastReceived = null } = from.find(d => d.device.id === device.id) ?? {}
+    return driver ? [{ device, driver, frames, lastReceived }] : []
+  })
 }
 
-function setDevices(list: readonly Device[]): void {
-  devices = new Map(list.map(d => [d.id, d]))
-}
-
-function publish(next: readonly ParsedFrame[]): void {
-  frames = next.length > HISTORY_LIMIT ? next.slice(-HISTORY_LIMIT) : next
+function publish(next: readonly DeviceData[]): void {
+  data = next
   listeners.forEach(l => l())
 }
 
 /** Replaces everything on screen with the active flight's recent frames (none without a flight). */
 function loadHistory(): void {
   const gen = ++generation
-  lastReceived = null
   pending = []
   publish([])
   window.api
@@ -68,14 +85,12 @@ function loadHistory(): void {
     .catch(() => ({ devices: [] as Device[], frames: [] as FrameRow[] }))
     .then(loaded => {
       if (gen !== generation) return // reset again since
-      setDevices(loaded.devices)
-      const history = decodeAll(loaded.frames).reverse()
-      const lastId = history.at(-1)?.id ?? -Infinity
-      const live = decodeAll((pending ?? []).filter(f => f.id > lastId)) // the load may already include some
+      const lastId = loaded.frames[0]?.id ?? -Infinity
+      let next = addFrames(withDevices(loaded.devices), [...loaded.frames].reverse(), null)
+      // The load may already include some.
+      for (const { row, at } of pending ?? []) if (row.id > lastId) next = addFrames(next, [row], at)
       pending = null
-      const newest = history.at(-1)
-      if (newest) lastReceived ??= Date.now() - msSince(newest.timestamp)
-      publish([...history, ...live])
+      publish(next)
     })
 }
 
@@ -90,22 +105,16 @@ export function startTelemetry(): void {
       if (event.frames) {
         generation++
         pending = null
-        lastReceived = null
-        setDevices(event.devices)
-        publish(decodeAll(event.frames))
+        publish(addFrames(withDevices(event.devices), event.frames, null))
       } else {
         loadHistory()
       }
-    } else if (event.type === 'frame') {
-      if (pending) {
-        pending.push(event.frame) // read once its device is known
-        lastReceived = Date.now()
-        return
-      }
-      const frame = toParsedFrame(event.frame)
-      if (!frame) return
-      lastReceived = Date.now()
-      publish([...frames, frame])
+    } else if (event.type === 'devices') {
+      if (!pending) publish(withDevices(event.devices, data)) // a load brings its own
+    } else if (pending) {
+      pending.push({ row: event.frame, at: Date.now() }) // read once its device is known
+    } else {
+      publish(addFrames(data, [event.frame], Date.now()))
     }
   })
 
@@ -135,12 +144,7 @@ export function msSince(ts: string, until = new Date().toISOString().slice(11, 2
   return ms > DAY_MS - CLOCK_SLACK_MS ? 0 : ms
 }
 
-/** When the newest frame arrived, in epoch ms; null with no frames. */
-export function useLastReceived(): number | null {
-  return useSyncExternalStore(subscribe, () => lastReceived)
-}
-
-/** The flight's frames, oldest first. */
-export function useFrames(): readonly ParsedFrame[] {
-  return useSyncExternalStore(subscribe, () => frames)
+/** Everything received in the flight or replay on screen, by device. Never mix two devices' values. */
+export function useTelemetry(): readonly DeviceData[] {
+  return useSyncExternalStore(subscribe, () => data)
 }

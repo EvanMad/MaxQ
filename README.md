@@ -36,7 +36,9 @@ src/
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together
-    serial/SerialService.ts  opening, closing and reading the serial port
+    devices/DeviceStore.ts        devices.json: the flight computers the user has set up
+    devices/DeviceConnections.ts  their radios, each connected and failing on its own
+    serial/SerialService.ts       opening, closing and reading one serial port
     rpd/format.ts      the .rpd recording format: the only code that reads or writes it
     rpd/csv.ts         Export CSV, one file per device
     replay/            plays a recording back as if live
@@ -52,11 +54,12 @@ src/
     layouts/layoutFile.ts  layouts.json: the user's pages, export and import
   preload/index.ts     exposes the ipc.ts contract as window.api
   renderer/src/
-    state/telemetry.ts the one store of received frames, shared by every page
+    state/telemetry.ts the one store of received frames, kept apart by device, shared by every page
+    state/devices.ts   the devices and their links, as the main process reports them
     state/replay.ts    replay progress, as the main process reports it
     state/flight.ts    the active flight, as the main process reports it
-    routes.ts          the fixed pages: Flights, Maps, Debug, Settings
-    lib/settings.ts    persisted settings (serial port, baud rate)
+    routes.ts          the fixed pages: Flights, Devices, Maps, Debug, Settings
+    lib/settings.ts    persisted settings
     pages/dashboard/   user pages: panels on a grid, saved to layouts.json
     pages/             the fixed pages
     components/        shell (Sidebar, StatusBar), ui/, charts/
@@ -64,16 +67,16 @@ src/
 
 The app is always in one of three modes, shown in the status bar:
 
-- **No flight.** Nothing is recorded, and the radio can't connect.
+- **No flight.** Nothing is recorded, and no radio can connect.
 - **Flight.** Started with *Start flight*, which creates the flight's own
-  `.rpd` recording. Radio frames are saved into it until *End flight*. The radio can
-  disconnect and reconnect within a flight; quitting asks first, and a flight
+  `.rpd` recording and connects every device switched on in Devices. Radio frames are
+  saved into it until *End flight*. Each radio can disconnect and reconnect within a flight; quitting asks first, and a flight
   the app stopped without ending shows as *Interrupted* and can be resumed.
-- **Replay.** A recording plays back; nothing is saved and the radio is locked.
+- **Replay.** A recording plays back; nothing is saved and the radios are locked.
 
 Data flow: serial bytes → the driver's splitter → `FlightService.record` (everything
 received is saved) → `telemetry:event` → `state/telemetry.ts` decodes packets once → pages
-read it with `useFrames()`. A replay sends its frames down the same
+read it with `useTelemetry()`, which keeps each device's frames apart. A replay sends its frames down the same
 `telemetry:event` channel, skipping the recording, so every page works the same
 for replays.
 
@@ -91,6 +94,13 @@ for replays.
 - **New main-process call:** add the channel and its type to `src/shared/ipc.ts`,
   handle it in `src/main/ipc.ts` and expose it in `src/preload/index.ts`; the
   compiler flags any of the three that is missing.
+
+## Devices
+
+Each flight computer is set up on the Devices page with its own radio, kept in
+`devices.json` in the user data folder. A radio with a USB serial number is found
+again if its port changes. The first device's id is always `reperix`, which older
+recordings and layouts are taken to mean.
 
 ## Recordings
 

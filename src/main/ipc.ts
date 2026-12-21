@@ -2,10 +2,12 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { existsSync } from 'fs'
 import { mkdir, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
+import { isDeepStrictEqual } from 'util'
 import {
   FRAME_HISTORY_LIMIT,
   IPC,
   type ConnectResult,
+  type DevicesSaveResult,
   type CsvExportResult,
   type FlightStartResult,
   type LayoutsImportResult,
@@ -22,8 +24,10 @@ import {
   type SaveFileResult,
   type TelemetryEvent,
 } from '@shared/ipc'
-import { FIRST_DEVICE } from '@shared/device'
+import { toDevice } from '@shared/device'
 import { isMapArea } from '@shared/mapArea'
+import type { DeviceConnections } from './devices/DeviceConnections'
+import type { DeviceStore } from './devices/DeviceStore'
 import type { FlightService } from './flight/FlightService'
 import { readLayoutFile, writeLayoutFile, type LayoutStore } from './layouts/layoutFile'
 import type { MapDownloads } from './maps/MapDownloads'
@@ -43,7 +47,9 @@ function fileStem(name: unknown): string {
 }
 
 export interface IpcDeps {
-  serial: SerialService
+  /** The flight computers the user has set up. */
+  devices: DeviceStore
+  connections: DeviceConnections
   flights: FlightService
   replay: ReplayService
   /** The recordings folder: flights are created there, the Flights page lists it, the file dialog opens there. */
@@ -65,26 +71,57 @@ export interface IpcDeps {
  * them.
  *
  * The app is in one of three modes, and these handlers keep it that way:
- * no flight (nothing recorded, radio can't connect); a flight (radio frames
- * saved into it); or a replay (screens fed from a recording, radio locked).
+ * no flight (nothing recorded, radios can't connect); a flight (radio frames
+ * saved into it); or a replay (screens fed from a recording, radios locked).
  */
-export function registerIpcHandlers({ serial, flights, replay, library, layouts, maps, downloads, viewedMapDirs, telemetry, window }: IpcDeps): void {
+export function registerIpcHandlers({ devices, connections, flights, replay, library, layouts, maps, downloads, viewedMapDirs, telemetry, window }: IpcDeps): void {
   /** Only a file name the library lists, so the renderer can't name a path elsewhere. */
   const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
   const NOT_IN_LIBRARY = 'Recording not found'
 
   ipcMain.handle(IPC.listPorts, () => SerialService.listPorts())
 
-  ipcMain.handle(IPC.connect, (_e, port: unknown, baud: unknown): Promise<ConnectResult> | ConnectResult => {
-    if (typeof port !== 'string' || typeof baud !== 'number' || !Number.isInteger(baud) || baud <= 0) {
-      return { ok: false, error: 'Invalid port or baud rate' }
+  // ── Devices ────────────────────────────────────────────────────────────────
+
+  const sendDevices = () => telemetry({ type: 'devices', devices: flights.active?.devices ?? [] })
+
+  ipcMain.handle(IPC.devicesGet, () => ({ devices: devices.devices, isNew: devices.isNew }))
+
+  ipcMain.handle(IPC.devicesSave, (_e, list: unknown): DevicesSaveResult => {
+    try {
+      devices.save(list)
+      for (const { device } of connections.state()) {
+        if (!devices.devices.some(d => d.id === device)) void connections.disconnect(device)
+      }
+      const inFlight = new Map(flights.active?.devices.map(d => [d.id, d]))
+      for (const d of devices.devices) {
+        const recorded = inFlight.get(d.id)
+        if (recorded?.driver === d.driver && !isDeepStrictEqual(recorded, toDevice(d))) flights.putDevice(toDevice(d))
+      }
+      if (inFlight.size > 0) sendDevices()
+      return { ok: true, devices: devices.devices }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
     }
-    if (replay.active) return { ok: false, error: 'Close the replay first' }
-    if (!flights.active) return { ok: false, error: 'Start a flight first' }
-    return serial.connect(port, baud)
   })
 
-  ipcMain.handle(IPC.disconnect, () => serial.disconnect())
+  ipcMain.handle(IPC.connect, async (_e, id: unknown): Promise<ConnectResult> => {
+    const device = devices.devices.find(d => d.id === id)
+    if (!device) return { ok: false, error: 'Device not found' }
+    if (replay.active) return { ok: false, error: 'Close the replay first' }
+    if (!flights.active) return { ok: false, error: 'Start a flight first' }
+    try {
+      flights.putDevice(toDevice(device)) // before anything can arrive from it
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+    sendDevices()
+    await connections.connect(device)
+    return { ok: true }
+  })
+
+  ipcMain.handle(IPC.disconnect, (_e, id: unknown) => (typeof id === 'string' ? connections.disconnect(id) : undefined))
+  ipcMain.handle(IPC.linksGet, () => connections.state())
 
   ipcMain.handle(IPC.getFrames, (_e, limit: unknown) => {
     const n = typeof limit === 'number' && Number.isInteger(limit) ? limit : 0
@@ -102,11 +139,18 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
       return { ok: false, error: (err as Error).message }
     }
     telemetry({ type: 'reset', frames: null })
+    // Not waited for: the flight has started whether or not its radios connect.
+    const inFlight = new Set(flights.active!.devices.map(d => d.id))
+    for (const d of devices.devices) if (d.enabled && inFlight.has(d.id)) void connections.connect(d)
     return { ok: true, flight: flights.active! }
   }
 
   ipcMain.handle(IPC.flightStart, (_e, input: unknown) =>
-    startFlight(() => flights.start(input as NewFlight, [FIRST_DEVICE])),
+    startFlight(() => {
+      const enabled = devices.devices.filter(d => d.enabled)
+      if (enabled.length === 0) throw new Error('No devices switched on')
+      flights.start(input as NewFlight, enabled)
+    }),
   )
 
   ipcMain.handle(IPC.flightResume, (_e, file: unknown) => {
@@ -117,7 +161,7 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
 
   // Ending keeps the frames on screen: the last position matters for recovery.
   ipcMain.handle(IPC.flightEnd, async () => {
-    await serial.disconnect()
+    await connections.disconnectAll()
     flights.end()
   })
 

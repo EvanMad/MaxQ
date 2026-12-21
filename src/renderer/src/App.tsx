@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react'
 import { ThemeProvider } from '@/context/ThemeContext'
-import { ConnectionProvider } from '@/context/ConnectionContext'
 import Sidebar from '@/components/Sidebar'
 import StatusBar from '@/components/StatusBar'
 import { StartFlightDialog } from '@/components/FlightDialogs'
@@ -51,57 +50,55 @@ export default function App() {
 
   return (
     <ThemeProvider>
-      <ConnectionProvider>
-        <div className="flex h-screen overflow-hidden bg-background text-foreground">
-          <Sidebar
-            pages={pages}
-            activePage={current}
-            onNavigate={navigate}
-            onNewPage={newPage}
-            onEditPage={editPage}
-            onDeletePage={setDeleting}
-          />
-          <div className="flex flex-1 flex-col overflow-hidden">
-            <StatusBar />
-            <main className="flex-1 overflow-hidden">
-              {route ? (
-                <route.page />
-              ) : (
-                page && (
-                  <DashboardPage
-                    key={page.id}
-                    page={page}
-                    editing={editing === page.id}
-                    onEditingChange={setPageEditing}
-                    focusName={created === page.id}
-                    onDelete={() => setDeleting(page.id)}
-                  />
-                )
-              )}
-            </main>
-          </div>
+      <div className="flex h-screen overflow-hidden bg-background text-foreground">
+        <Sidebar
+          pages={pages}
+          activePage={current}
+          onNavigate={navigate}
+          onNewPage={newPage}
+          onEditPage={editPage}
+          onDeletePage={setDeleting}
+        />
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <StatusBar />
+          <main className="flex-1 overflow-hidden">
+            {route ? (
+              <route.page />
+            ) : (
+              page && (
+                <DashboardPage
+                  key={page.id}
+                  page={page}
+                  editing={editing === page.id}
+                  onEditingChange={setPageEditing}
+                  focusName={created === page.id}
+                  onDelete={() => setDeleting(page.id)}
+                />
+              )
+            )}
+          </main>
         </div>
-        <StartFlightDialog />
-        <Dialog
-          open={!!pageToDelete}
-          onClose={() => setDeleting(null)}
-          title={`Delete “${pageToDelete?.name.trim() || 'Untitled'}”?`}
-        >
-          <div className="flex justify-end gap-2">
-            <button className={buttonStyles.outline} onClick={() => setDeleting(null)}>Cancel</button>
-            <button
-              className={buttonStyles.destructive}
-              onClick={() => {
-                if (deleting === editing) setEditing(null)
-                dashboards.remove(deleting!)
-                setDeleting(null)
-              }}
-            >
-              Delete
-            </button>
-          </div>
-        </Dialog>
-      </ConnectionProvider>
+      </div>
+      <StartFlightDialog />
+      <Dialog
+        open={!!pageToDelete}
+        onClose={() => setDeleting(null)}
+        title={`Delete “${pageToDelete?.name.trim() || 'Untitled'}”?`}
+      >
+        <div className="flex justify-end gap-2">
+          <button className={buttonStyles.outline} onClick={() => setDeleting(null)}>Cancel</button>
+          <button
+            className={buttonStyles.destructive}
+            onClick={() => {
+              if (deleting === editing) setEditing(null)
+              dashboards.remove(deleting!)
+              setDeleting(null)
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      </Dialog>
     </ThemeProvider>
   )
 }

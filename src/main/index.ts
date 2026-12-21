@@ -1,9 +1,9 @@
 import { app, dialog, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
-import { FIRST_DEVICE } from '@shared/device'
-import { driverById } from '@shared/drivers'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
+import { DeviceConnections } from './devices/DeviceConnections'
+import { DeviceStore } from './devices/DeviceStore'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
 import { LayoutStore } from './layouts/layoutFile'
@@ -13,7 +13,6 @@ import { OnlineMap } from './maps/onlineMap'
 import { handleMapRequests, registerMapScheme } from './maps/protocol'
 import { RecordingLibrary } from './replay/library'
 import { ReplayService } from './replay/ReplayService'
-import { SerialService } from './serial/SerialService'
 
 registerMapScheme() // must happen before the app is ready
 // Draws the map with the processor when graphics acceleration isn't available, as on
@@ -22,7 +21,7 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 
 let mainWindow: BrowserWindow | null = null
 let flights: FlightService | null = null
-let serial: SerialService | null = null
+let connections: DeviceConnections | null = null
 /** Set while the app is quitting, so closing the window after ending a flight finishes the quit. */
 let quitting = false
 
@@ -72,7 +71,7 @@ async function confirmCloseDuringFlight(win: BrowserWindow): Promise<void> {
     quitting = false
     return
   }
-  await serial?.disconnect()
+  await connections?.disconnectAll()
   flights?.end()
   if (quitting) app.quit()
   else win.close()
@@ -121,20 +120,14 @@ app.whenReady().then(() => {
   const flightService = new FlightService({ dir, onChange: sendFlightState })
   flights = flightService
 
-  const serialService = new SerialService(driverById(FIRST_DEVICE.driver)!, {
-    onMessage(event) {
-      try {
-        const frame = flightService.record(FIRST_DEVICE.id, receiveTimestamp(), event)
-        if (frame) send({ type: 'frame', frame })
-      } catch (err) {
-        send({ type: 'error', message: `Could not save frame: ${(err as Error).message}` })
-      }
-      if (event.kind === 'status') send({ type: 'status', token: event.token })
+  const radios = new DeviceConnections({
+    onMessage(device, event) {
+      const frame = flightService.record(device, receiveTimestamp(), event)
+      if (frame) send({ type: 'frame', frame })
     },
-    onError: message => send({ type: 'error', message }),
-    onUnexpectedClose: () => send({ type: 'closed' }),
+    onChange: links => mainWindow?.webContents.send(IPC.links, links),
   })
-  serial = serialService
+  connections = radios
 
   // Replayed frames go to the screen only, never into a flight.
   const replay = new ReplayService({
@@ -147,7 +140,8 @@ app.whenReady().then(() => {
   void maps.cleanUp()
   const viewedTiles = join(app.getPath('userData'), 'map-cache')
   registerIpcHandlers({
-    serial: serialService,
+    devices: new DeviceStore(join(app.getPath('userData'), 'devices.json')),
+    connections: radios,
     flights: flightService,
     replay,
     // The flight being recorded is left out of the library until it ends.
@@ -169,13 +163,13 @@ app.whenReady().then(() => {
 
   app.on('window-all-closed', () => {
     replay.close()
-    void serialService.disconnect()
+    void radios.disconnectAll()
     if (process.platform !== 'darwin') app.quit()
   })
 
   app.on('will-quit', () => {
     replay.close()
-    void serialService.disconnect()
+    void radios.disconnectAll()
     // Normally ended already; if not, the flight stays resumable.
     flightService.close()
   })

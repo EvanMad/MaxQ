@@ -68,7 +68,7 @@ export class ReplayService {
     if (!this.rec || !Number.isInteger(position)) return
     const pos = Math.min(Math.max(position, 0), this.rec.frames.length)
     this.moveTo(pos)
-    this.out.reset({ devices: this.rec.devices, frames: this.rec.frames.slice(Math.max(0, pos - FRAME_HISTORY_LIMIT), pos) })
+    this.out.reset({ devices: this.rec.devices, frames: this.rec.frames.slice(Math.max(0, pos - FRAME_HISTORY_LIMIT * this.rec.devices.length), pos) })
     if (this.playing) {
       this.stopTimer()
       this.tick()

@@ -64,7 +64,13 @@ export class PacketSplitter implements StreamSplitter {
 
   flush(): StreamEvent[] {
     const start = this.buf.indexOf(MARKER)
-    if (start === -1) return []
+    if (start === -1) {
+      // Not a Reperix's, up to the last space: after that could be the start of something that is.
+      const end = this.buf.search(/\S*$/)
+      const events = this.unread(0, end)
+      this.drop(end)
+      return events
+    }
     const raw = this.buf.slice(start).trimEnd()
     if (!parsePacket(raw)) return []
     const events: StreamEvent[] = [...this.unread(0, start), { kind: 'packet', raw }]

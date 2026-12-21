@@ -4,13 +4,19 @@
  * them; all three compile against these types.
  */
 
-import type { Device } from './device'
+import type { Device, DeviceConfig, Link, PortInfo } from './device'
 import type { Bounds, MapArea } from './mapArea'
 
 export const IPC = {
   listPorts:  'serial:list-ports',
-  connect:    'serial:connect',
-  disconnect: 'serial:disconnect',
+
+  devicesGet:  'devices:get',
+  devicesSave: 'devices:save',
+  connect:     'devices:connect',
+  disconnect:  'devices:disconnect',
+  linksGet:    'devices:get-links',
+  links:       'devices:links',
+
   telemetry:  'telemetry:event',
   getFrames:  'db:get-frames',
 
@@ -53,7 +59,7 @@ export const IPC = {
 } as const
 
 /**
- * How many recent frames the renderer keeps. Meant to hold a whole flight,
+ * How many recent frames the renderer keeps from each device. Meant to hold a whole flight,
  * hours on the pad included: at the usual packet rate this is over 8 hours.
  */
 export const FRAME_HISTORY_LIMIT = 50_000
@@ -118,12 +124,10 @@ export type TelemetryEvent =
    */
   | { type: 'reset'; devices: readonly Device[]; frames: FrameRow[] }
   | { type: 'reset'; frames: null }
-  /** A ground-station status token, such as `GstartOk262`. */
-  | { type: 'status'; token: string }
-  | { type: 'error'; message: string }
-  /** The port closed without being asked to, e.g. the device was unplugged. */
-  | { type: 'closed' }
+  /** The flight's devices changed: one joined it, or was renamed. */
+  | { type: 'devices'; devices: readonly Device[] }
 
+export type DevicesSaveResult = { ok: true; devices: readonly DeviceConfig[] } | { ok: false; error: string }
 export type ConnectResult = { ok: true } | { ok: false; error: string }
 
 export const REPLAY_SPEEDS = [1, 2, 5, 10, 20] as const
@@ -160,6 +164,8 @@ export interface RecordingSummary {
   sessions: number
   /** Highest altitude reported, in metres. */
   peakAltitude: number | null
+  /** The name of the device that reported it, if the flight had several. */
+  peakDevice: string | null
   /** Frames carrying a GPS position. */
   gpsFrames: number
 }
@@ -234,19 +240,31 @@ export interface RecordingLibraryListing {
 
 /** What preload exposes to the renderer as `window.api`. */
 export interface GseApi {
-  listSerialPorts(): Promise<string[]>
-  connect(port: string, baud: number): Promise<ConnectResult>
-  disconnect(): Promise<void>
+  listSerialPorts(): Promise<PortInfo[]>
+
+  /** The flight computers the user has set up, kept in devices.json in the user data folder. */
+  devices: {
+    /** `isNew` until they are first saved. */
+    get(): Promise<{ devices: readonly DeviceConfig[]; isNew: boolean }>
+    /** Replaces the list. Renaming or retuning one that is in the active flight updates the flight too. */
+    save(devices: readonly DeviceConfig[]): Promise<DevicesSaveResult>
+    /** Connects one, adding it to the active flight if it isn't part of it. How it goes is in its link. */
+    connect(id: string): Promise<ConnectResult>
+    disconnect(id: string): Promise<void>
+    getLinks(): Promise<Link[]>
+    onLinks(callback: (links: Link[]) => void): () => void
+  }
+
   onTelemetry(callback: (event: TelemetryEvent) => void): () => void
-  /** The active flight's most recent `limit` frames, newest first; none without a flight. */
+  /** The active flight's most recent frames, up to `limit` from each device, newest first; none without a flight. */
   getFrames(limit: number): Promise<{ devices: readonly Device[]; frames: FrameRow[] }>
 
   flight: {
-    /** Creates a flight's database and starts recording into it. */
+    /** Creates a flight's recording, and connects every device that is switched on. */
     start(flight: NewFlight): Promise<FlightStartResult>
-    /** Disconnects the radio and closes the flight. Its frames stay on screen. */
+    /** Disconnects the radios and closes the flight. Its frames stay on screen. */
     end(): Promise<void>
-    /** Continues recording into a flight the app stopped without ending. */
+    /** Continues recording into a flight the app stopped without ending, and connects its devices. */
     resume(file: string): Promise<FlightStartResult>
     getState(): Promise<FlightState>
     onState(callback: (state: FlightState) => void): () => void

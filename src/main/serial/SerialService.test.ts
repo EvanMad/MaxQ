@@ -39,7 +39,7 @@ describe('SerialService', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     log.length = 0
-    await service.connect('/dev/fake', 115200)
+    await service.connect('/dev/fake', 115200, {})
   })
   afterEach(async () => {
     await service.disconnect()

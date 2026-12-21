@@ -1,15 +1,22 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useConnection } from '@/context/ConnectionContext'
-import { useFrames, type ParsedFrame } from '@/state/telemetry'
+import { useLinks } from '@/state/devices'
+import { useTelemetry, type ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
 /** The list shows only the newest; a whole flight's rows would be slow to draw. */
 const LIST_LIMIT = 500
 
 export default function DebugPage() {
-  const { connected } = useConnection()
-  const all = useFrames()
-  const frames = useMemo(() => all.slice(-LIST_LIMIT).reverse(), [all]) // newest first
+  const waiting = useLinks().some(l => l.status === 'connected')
+  const data = useTelemetry()
+  const total = data.reduce((n, d) => n + d.frames.length, 0)
+  /** Every device's, newest first. */
+  const frames = useMemo(
+    () => data.flatMap(d => d.frames.slice(-LIST_LIMIT)).sort((a, b) => b.id - a.id).slice(0, LIST_LIMIT),
+    [data],
+  )
+  /** Only needed to tell several apart. */
+  const names = useMemo(() => new Map(data.length > 1 ? data.map(d => [d.device.id, d.device.name]) : []), [data])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [auto, setAuto] = useState(true)
   const listRef = useRef<HTMLDivElement>(null)
@@ -32,7 +39,7 @@ export default function DebugPage() {
     <div className="flex h-full flex-col">
       {/* Subheader */}
       <div className="flex items-center gap-3 border-b border-border px-4 py-2">
-        <span className="flex-1 text-xs text-muted-foreground">{all.length.toLocaleString()} packets{all.length > LIST_LIMIT && `, newest ${LIST_LIMIT} listed`}</span>
+        <span className="flex-1 text-xs text-muted-foreground">{total.toLocaleString()} packets{total > LIST_LIMIT && `, newest ${LIST_LIMIT} listed`}</span>
         <button
           onClick={() => setAuto(a => !a)}
           className={cn(
@@ -51,11 +58,11 @@ export default function DebugPage() {
         <div ref={listRef} className="w-64 flex-shrink-0 overflow-y-auto border-r border-border">
           {frames.length === 0 && (
             <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-              {connected ? 'Waiting…' : 'No packets'}
+              {waiting ? 'Waiting…' : 'No packets'}
             </p>
           )}
           {frames.map(f => (
-            <PacketRow key={f.id} frame={f} selected={effectiveId === f.id} onSelect={select} />
+            <PacketRow key={f.id} frame={f} device={names.get(f.device)} selected={effectiveId === f.id} onSelect={select} />
           ))}
         </div>
 
@@ -75,8 +82,8 @@ export default function DebugPage() {
 
 /** Memoised: a new frame re-renders only the rows whose selection changed. */
 const PacketRow = memo(function PacketRow({
-  frame: f, selected, onSelect,
-}: { frame: ParsedFrame; selected: boolean; onSelect: (id: number) => void }) {
+  frame: f, device, selected, onSelect,
+}: { frame: ParsedFrame; device?: string; selected: boolean; onSelect: (id: number) => void }) {
   return (
     <button
       onClick={() => onSelect(f.id)}
@@ -90,7 +97,7 @@ const PacketRow = memo(function PacketRow({
         {f.values.rssi != null && <span className="text-[10px] text-muted-foreground">{f.values.rssi} dBm</span>}
       </div>
       <div className="mt-0.5 flex items-baseline justify-between">
-        <span className="text-xs font-medium">UID {f.unitId ?? '—'}</span>
+        <span className="truncate text-xs font-medium">{device ?? `UID ${f.unitId ?? '—'}`}</span>
         {f.values.sats != null && <span className="text-[10px] text-muted-foreground">{f.values.sats} sats</span>}
       </div>
     </button>
