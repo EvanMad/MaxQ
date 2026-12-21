@@ -12,8 +12,10 @@ export interface Driver {
   /** What it can report, for panels to show and plot. */
   channels: readonly Channel[]
   link: LinkTiming
-  /** Sent to the radio after connecting, to begin receiving. */
-  startCommand: string
+  /** What the user can set for its radio. */
+  settings: readonly DriverSetting[]
+  /** Sent to the radio after connecting, to begin receiving. Takes a value for every setting (see `driverSettings`). */
+  startCommand(settings: Readonly<Record<string, string>>): string
 
   /** A new splitter for one connection's stream. */
   createSplitter(): StreamSplitter
@@ -26,6 +28,14 @@ export interface Driver {
   details(packet: Telemetry): (readonly [label: string, value: string])[]
   /** The fields to export, in order. */
   csvFields: readonly string[]
+}
+
+/** One of the choices a driver offers. Values are strings so they save as plain JSON. */
+export interface DriverSetting {
+  key: string
+  label: string
+  choices: readonly { value: string; label: string }[]
+  default: string
 }
 
 /** One packet, decoded. */

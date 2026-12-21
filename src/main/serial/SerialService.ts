@@ -1,5 +1,5 @@
 import { SerialPort } from 'serialport'
-import type { Driver, StreamEvent, StreamSplitter } from '@shared/drivers'
+import { driverSettings, type Driver, type StreamEvent, type StreamSplitter } from '@shared/drivers'
 import type { ConnectResult } from '@shared/ipc'
 
 export interface SerialHandlers {
@@ -74,7 +74,7 @@ export class SerialService {
     })
 
     this.startTimer = setTimeout(() => {
-      if (sp.isOpen) sp.write(this.driver.startCommand)
+      if (sp.isOpen) sp.write(this.driver.startCommand(driverSettings(this.driver, {})))
     }, START_DELAY_MS)
 
     return { ok: true }

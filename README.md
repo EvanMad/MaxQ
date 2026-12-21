@@ -31,6 +31,7 @@ src/
       driver.ts        what the app needs from any flight computer
       channels.ts      values with the same meaning whichever one sends them
       reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver
+      fluctus/         the same for Silicdyne's Fluctus, through a Steady ground station
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together

@@ -9,6 +9,8 @@ export interface Channel {
   digits: number
   /** Line colour on charts. */
   color: string
+  /** What each value means, when they are states rather than amounts. */
+  states?: Readonly<Record<number, string>>
   /** Sent only in some packets, so the newest value may be a few packets old. */
   intermittent?: boolean
 }
@@ -24,6 +26,8 @@ const STANDARD = {
   agl:      { label: 'Height (AGL)',   unit: 'm',    digits: 0, color: '#2dd4bf' },
   /** In any direction, so never negative. */
   speed:    { label: 'Speed',          unit: 'm/s',  digits: 0, color: '#60a5fa' },
+  /** Upwards, so negative when falling. */
+  verticalSpeed: { label: 'Vertical speed', unit: 'm/s', digits: 0, color: '#60a5fa' },
   accel:    { label: 'Acceleration',   unit: 'm/s²', digits: 1, color: '#f59e0b' },
   /** 0-180, 90 with the rocket upright. */
   angle:    { label: 'Angle',          unit: '°',    digits: 0, color: '#a78bfa' },
@@ -37,6 +41,7 @@ const STANDARD = {
   /** The flight computer's own maximums, which cover moments whose packets were lost. */
   maxAltitude: { label: 'Max altitude',     unit: 'm',    digits: 0, color: '#34d399' },
   maxSpeed:    { label: 'Max speed',        unit: 'm/s',  digits: 0, color: '#60a5fa' },
+  maxVerticalSpeed: { label: 'Max vertical speed', unit: 'm/s', digits: 0, color: '#60a5fa' },
   maxAccel:    { label: 'Max acceleration', unit: 'm/s²', digits: 1, color: '#f59e0b' },
 } as const satisfies Record<string, Omit<Channel, 'key'>>
 

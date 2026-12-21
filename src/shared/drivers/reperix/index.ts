@@ -63,7 +63,8 @@ export const reperix: Driver = {
   ],
   // Packets normally arrive about every 0.6 s.
   link: { lateMs: 5_000, lostMs: 15_000 },
-  startCommand: 'start101Reperix\n',
+  settings: [],
+  startCommand: () => 'start101Reperix\n',
   createSplitter: () => new FrameDecoder(),
   minPayloadBytes: PAYLOAD_MIN_BYTES,
   decode: payload => toTelemetry(decodePayload(payload)),
