@@ -97,15 +97,16 @@ export const PANEL_TYPES = {
     label: 'Map', icon: Map, size: { w: 6, h: 8 }, min: { w: 3, h: 4 },
     options: [
       {
-        key: 'trail', label: 'Trail', default: '20',
-        choices: ['5', '20', '50', '100'].map(n => ({ value: n, label: `${n} fixes` })),
+        // Not `trail`, the key when the default was the last 20: layouts saved then get the whole flight too.
+        key: 'track', label: 'Track', default: 'all',
+        choices: [{ value: 'all', label: 'Whole flight' }, ...['100', '20'].map(n => ({ value: n, label: `Last ${n} positions` }))],
       },
       {
         key: 'follow', label: 'Follow', default: 'on',
         choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
       },
     ],
-    render: (frames, c) => <MapPanel frames={frames} pings={Number(c.trail)} follow={c.follow === 'on'} />,
+    render: (frames, c) => <MapPanel frames={frames} limit={c.track === 'all' ? Infinity : Number(c.track)} follow={c.follow === 'on'} />,
   },
   gps: {
     label: 'GPS', icon: Satellite, size: { w: 3, h: 6 }, min: { w: 2, h: 4 },

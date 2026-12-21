@@ -38,8 +38,11 @@ export const IPC = {
   layoutsImport: 'layouts:import',
 } as const
 
-/** How many recent frames the renderer keeps on screen. */
-export const FRAME_HISTORY_LIMIT = 500
+/**
+ * How many recent frames the renderer keeps. Meant to hold a whole flight,
+ * hours on the pad included: at the usual packet rate this is over 8 hours.
+ */
+export const FRAME_HISTORY_LIMIT = 50_000
 
 /** One received frame, as stored in the `frames` table. */
 export interface FrameRow {
@@ -105,9 +108,6 @@ export type TelemetryEvent =
 export type ConnectResult = { ok: true } | { ok: false; error: string }
 
 export const REPLAY_SPEEDS = [1, 2, 5, 10, 20] as const
-/** Pauses in a recording longer than this are shortened to it, so a replay never stalls between sessions. */
-export const REPLAY_MAX_GAP_MS = 2000
-
 export interface ReplayState {
   /** `empty` when no recording is loaded. */
   status: 'empty' | 'paused' | 'playing' | 'finished'
@@ -116,11 +116,13 @@ export interface ReplayState {
   /** Frames played so far; the next frame to play is at this index. */
   position: number
   total: number
-  /** Replay time played and in total, with long pauses shortened. */
+  /** Replay time played and in total. Silences are kept; only the breaks between sessions are skipped. */
   elapsedMs: number
   durationMs: number
   /** Recording time (`HH:MM:SS.mmm` UTC) of the last frame played. */
   frameTime: string | null
+  /** Recording time since that frame: how long the signal has been silent. */
+  silenceMs: number
   speed: number
 }
 
@@ -130,7 +132,7 @@ export type ReplayLoadResult = { ok: true } | { ok: false; error?: string }
 /** What the recordings library knows about a recording without playing it. */
 export interface RecordingSummary {
   frames: number
-  /** Replay length, with long pauses shortened as in playback. */
+  /** Replay length, with the breaks between sessions skipped as in playback. */
   durationMs: number
   /** Recording times (`HH:MM:SS.mmm` UTC) of the first and last frames. */
   firstTime: string | null

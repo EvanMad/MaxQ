@@ -2,11 +2,9 @@ import { readdir, stat } from 'fs/promises'
 import { extname, join, resolve } from 'path'
 import { RECORDING_EXTENSION, type FrameRow, type RecordingInfo, type RecordingSummary } from '@shared/ipc'
 import { decodePayload, hexToBytes } from '@shared/packet'
+import { reperixPosition } from '@shared/reperix'
 import { readRpd } from '../rpd/format'
-import { playbackOffsets, timeOfDayMs } from './timeline'
-
-/** A silence longer than this, or a clock going backwards, starts a new session. */
-export const SESSION_GAP_MS = 10 * 60_000
+import { SESSION_GAP_MS, playbackOffsets, timeOfDayMs } from './timeline'
 
 /** True for a plain file name (no folders) ending in `.rpd`. */
 export function isRecordingName(name: string): boolean {
@@ -28,7 +26,7 @@ export function summarize(frames: readonly FrameRow[], offsets: readonly number[
     }
     const p = decodePayload(hexToBytes(f.raw_hex))
     if (peakAltitude === null || p.altitude > peakAltitude) peakAltitude = p.altitude
-    if (p.gpsLat !== 0 || p.gpsLng !== 0) gpsFrames++
+    if (reperixPosition(p)) gpsFrames++
   }
 
   return {

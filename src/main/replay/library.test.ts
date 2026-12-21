@@ -4,8 +4,8 @@ import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FrameRow } from '@shared/ipc'
 import { RpdWriter } from '../rpd/format'
-import { RecordingLibrary, SESSION_GAP_MS, isRecordingName, summarize } from './library'
-import { playbackOffsets } from './timeline'
+import { RecordingLibrary, isRecordingName, summarize } from './library'
+import { SESSION_GAP_MS, playbackOffsets } from './timeline'
 
 /** A 40-byte payload with the given altitude (offset 18) and GPS latitude (offset 10, degrees × 1e6). */
 function payload(altitude: number, gpsLatMicro = 0): string {

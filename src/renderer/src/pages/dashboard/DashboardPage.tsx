@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LayoutGrid, Plus, Settings2, Trash2, X } from 'lucide-react'
 import { buttonStyles } from '@/components/ui/Dialog'
+import { FreshnessContext, useFreshnessClock } from '@/state/freshness'
 import { useFrames } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 import { Grid } from './Grid'
@@ -49,6 +50,7 @@ export default function DashboardPage({
   onDelete: () => void
 }) {
   const frames = useFrames()
+  const freshness = useFreshnessClock()
   const id = page.id
 
   function stopEditing() {
@@ -79,14 +81,16 @@ export default function DashboardPage({
 
   return (
     <div className="relative h-full">
-      <Grid
-        items={page.panels}
-        editing={editing}
-        minSize={p => panelType(p.kind).min}
-        onChange={panels => dashboards.setPanels(id, panels)}
-        renderItem={p => panelType(p.kind).render(frames, p.config)}
-        renderControls={p => <PanelControls pageId={id} panel={p} />}
-      />
+      <FreshnessContext value={freshness}>
+        <Grid
+          items={page.panels}
+          editing={editing}
+          minSize={p => panelType(p.kind).min}
+          onChange={panels => dashboards.setPanels(id, panels)}
+          renderItem={p => panelType(p.kind).render(frames, p.config)}
+          renderControls={p => <PanelControls pageId={id} panel={p} />}
+        />
+      </FreshnessContext>
 
       {page.panels.length === 0 && !editing && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">

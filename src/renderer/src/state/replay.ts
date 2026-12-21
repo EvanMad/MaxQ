@@ -5,7 +5,7 @@ import type { ReplayState } from '@shared/ipc'
 
 const EMPTY: ReplayState = {
   status: 'empty', name: null, position: 0, total: 0,
-  elapsedMs: 0, durationMs: 0, frameTime: null, speed: 1,
+  elapsedMs: 0, durationMs: 0, frameTime: null, silenceMs: 0, speed: 1,
 }
 
 let state = EMPTY

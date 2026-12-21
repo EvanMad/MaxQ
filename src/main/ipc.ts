@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { mkdir, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 import {
+  FRAME_HISTORY_LIMIT,
   IPC,
   type ConnectResult,
   type CsvExportResult,
@@ -24,8 +25,6 @@ import { recordingToCsv } from './rpd/csv'
 import { readRpd } from './rpd/format'
 import type { ReplayService } from './replay/ReplayService'
 import { SerialService } from './serial/SerialService'
-
-const MAX_FRAMES_PER_REQUEST = 10_000
 
 /** A name the renderer suggests, made safe as a file name. */
 function fileStem(name: unknown): string {
@@ -74,7 +73,7 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
 
   ipcMain.handle(IPC.getFrames, (_e, limit: unknown) => {
     const n = typeof limit === 'number' && Number.isInteger(limit) ? limit : 0
-    return flights.recent(Math.min(Math.max(n, 0), MAX_FRAMES_PER_REQUEST))
+    return flights.recent(Math.min(Math.max(n, 0), FRAME_HISTORY_LIMIT))
   })
 
   // ── Flights ────────────────────────────────────────────────────────────────

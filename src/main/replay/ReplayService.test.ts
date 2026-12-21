@@ -124,6 +124,18 @@ describe('ReplayService', () => {
     expect(h.played).toEqual([1])
   })
 
+  it('reports how long the signal has been silent, in recording time', () => {
+    const h = harness()
+    h.replay.load(recording(2, 60_000))
+    h.replay.setSpeed(5)
+    h.replay.play()
+    vi.advanceTimersByTime(4000)
+    h.replay.pause()
+    expect(h.last()).toMatchObject({ position: 1, silenceMs: 20_000 })
+    h.replay.seek(2)
+    expect(h.last().silenceMs).toBe(0)
+  })
+
   it('keeps progress moving through a long gap', () => {
     const h = harness()
     h.replay.load(recording(2, 2000))

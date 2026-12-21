@@ -4,10 +4,13 @@ import { useConnection } from '@/context/ConnectionContext'
 import { useFrames, type ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
+/** The list shows only the newest; a whole flight's rows would be slow to draw. */
+const LIST_LIMIT = 500
+
 export default function DebugPage() {
   const { connected } = useConnection()
   const all = useFrames()
-  const frames = useMemo(() => all.toReversed(), [all]) // newest first
+  const frames = useMemo(() => all.slice(-LIST_LIMIT).reverse(), [all]) // newest first
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [auto, setAuto] = useState(true)
   const listRef = useRef<HTMLDivElement>(null)
@@ -30,7 +33,7 @@ export default function DebugPage() {
     <div className="flex h-full flex-col">
       {/* Subheader */}
       <div className="flex items-center gap-3 border-b border-border px-4 py-2">
-        <span className="flex-1 text-xs text-muted-foreground">{frames.length} packets</span>
+        <span className="flex-1 text-xs text-muted-foreground">{all.length.toLocaleString()} packets{all.length > LIST_LIMIT && `, newest ${LIST_LIMIT} listed`}</span>
         <button
           onClick={() => setAuto(a => !a)}
           className={cn(

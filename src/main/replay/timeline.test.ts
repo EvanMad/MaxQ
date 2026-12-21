@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_GAP_MS, isPlayableHex, playbackOffsets, receivedAtTimes, timeOfDayMs } from './timeline'
+import { SESSION_BREAK_MS, isPlayableHex, playbackOffsets, receivedAtTimes, timeOfDayMs } from './timeline'
 
 const HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
 
@@ -21,8 +21,12 @@ describe('playbackOffsets', () => {
     expect(playbackOffsets(ts('10:00:00.000', '10:00:00.600', '10:00:01.300'))).toEqual([0, 600, 1300])
   })
 
-  it(`shortens gaps longer than ${MAX_GAP_MS} ms`, () => {
-    expect(playbackOffsets(ts('10:00:00.000', '13:00:00.000', '13:00:00.500'))).toEqual([0, MAX_GAP_MS, MAX_GAP_MS + 500])
+  it('keeps a loss of signal at its real length', () => {
+    expect(playbackOffsets(ts('10:00:00.000', '10:00:38.000', '10:09:38.000'))).toEqual([0, 38_000, 578_000])
+  })
+
+  it('skips the break between sessions', () => {
+    expect(playbackOffsets(ts('10:00:00.000', '13:00:00.000', '13:00:00.500'))).toEqual([0, SESSION_BREAK_MS, SESSION_BREAK_MS + 500])
   })
 
   it('treats a clock that goes backwards as passing midnight', () => {

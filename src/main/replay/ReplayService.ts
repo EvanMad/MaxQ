@@ -109,6 +109,7 @@ export class ReplayService {
       elapsedMs: Math.min(this.clockMs, durationMs),
       durationMs,
       frameTime: rec && this.position > 0 ? rec.frames[this.position - 1].ts : null,
+      silenceMs: rec && this.position > 0 ? Math.max(0, this.clockMs - rec.offsets[this.position - 1]) : 0,
       speed: this.speed,
     }
   }
