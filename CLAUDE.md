@@ -12,7 +12,7 @@ A described task means: take it all the way to an open PR. A question means: ans
 3. Run in parallel, and fix what fails: `npm run typecheck`, `npm test`, `npm run build`.
 4. GUI change: look at it running (below).
 5. Commit only this task's files, push, `gh pr create`. Never merge, and never push to `main`.
-6. Reply with the link, what changed, and anything untested or assumed. Real radio hardware is always untested: say so.
+6. Reply with the link, what changed, and anything untested or assumed.
 
 Ask first only if the answer changes what gets built. Otherwise pick the sensible option and say so.
 
