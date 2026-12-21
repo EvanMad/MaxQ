@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import {
-  ArrowUpFromLine, Compass, Gauge, Hash, LineChart, Map, RotateCcw, Satellite, ScrollText, type LucideIcon,
+  ArrowUpFromLine, Compass, Gauge, Hash, LineChart, Map, Rocket, RotateCcw, Satellite, ScrollText, type LucideIcon,
 } from 'lucide-react'
 import type { ParsedFrame } from '@/state/telemetry'
 import type { Size } from '../layout'
 import { SERIES, WINDOWS, formatValue, latestValue, seriesByKey, type Series } from '../series'
 import { SeriesPanel } from './SeriesPanel'
 import { ValuePanel } from './ValuePanel'
+import { StagePanel } from './StagePanel'
 import { RollPanel } from './RollPanel'
 import { AnglePanel } from './AnglePanel'
 import { MapPanel } from './MapPanel'
@@ -75,6 +76,10 @@ export const PANEL_TYPES = {
           aside={latest && `${formatValue(accel, accel.get(latest))} m/s² · Max ${formatValue(maxSpeed, peakSoFar(maxSpeed, speed, frames))} m/s`} />
       )
     },
+  },
+  stage: {
+    label: 'Flight stage', icon: Rocket, size: { w: 3, h: 3 }, min: { w: 2, h: 2 },
+    render: frames => <StagePanel frames={frames} />,
   },
   roll: {
     label: 'Roll', icon: RotateCcw, size: { w: 3, h: 6 }, min: { w: 2, h: 4 },

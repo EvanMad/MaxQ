@@ -5,9 +5,7 @@ import { useConnection } from '@/context/ConnectionContext'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
 import { useFreshnessClock, type Freshness } from '@/state/freshness'
 import { formatDuration, formatLength, useReplay } from '@/state/replay'
-import { useFrames } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
-import { flightState } from '@shared/packet'
 
 const BLINK_MS = 350
 
@@ -75,17 +73,6 @@ export default function StatusBar() {
         <IdleStatus />
       )}
     </div>
-  )
-}
-
-/** The rocket's flight state, as of the last packet. */
-function RocketState() {
-  const latest = useFrames().at(-1)
-  if (!latest) return null
-  return (
-    <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider" title="Flight state in the last packet">
-      {flightState(latest.packet.status)}
-    </span>
   )
 }
 
@@ -166,7 +153,6 @@ function FlightStatus({
       />
       <span className="truncate text-xs text-muted-foreground">{status}</span>
       <LinkAge link={link} />
-      <RocketState />
 
       <div className="flex-1" />
 
@@ -199,7 +185,6 @@ function ReplayStatus({ name, link, blink }: { name: string | null; link: Freshn
         Replay · <span className="truncate font-medium text-foreground">{name}</span>
       </span>
       <LinkAge link={link} />
-      <RocketState />
       <div className="flex-1" />
       <ReplayControls />
     </>
