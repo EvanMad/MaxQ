@@ -42,7 +42,10 @@ src/
     flight/FlightService.ts  the flight being recorded: start, end, resume
     ipc.ts             request handlers for the renderer
     maps/MapLibrary.ts the maps saved for offline use: import, list, delete, read tiles
-    maps/onlineMap.ts  the online map, and the cache of tiles already looked at
+    maps/MapDownloads.ts  downloads an area into the library, one at a time
+    maps/extract.ts    cuts an area out of the world map into a .pmtiles file
+    maps/onlineMap.ts  tiles for places not saved, and the cache of those already looked at
+    maps/worldMap.ts   where the world map is hosted
     maps/protocol.ts   map:// protocol: tiles, from saved maps first, then online
     layouts/layoutFile.ts  layouts.json: the user's pages, export and import
   preload/index.ts     exposes the ipc.ts contract as window.api
@@ -50,7 +53,7 @@ src/
     state/telemetry.ts the one store of received frames, shared by every page
     state/replay.ts    replay progress, as the main process reports it
     state/flight.ts    the active flight, as the main process reports it
-    routes.ts          the fixed pages: Flights, Debug, Settings
+    routes.ts          the fixed pages: Flights, Maps, Debug, Settings
     lib/settings.ts    persisted settings (serial port, baud rate)
     pages/dashboard/   user pages: panels on a grid, saved to layouts.json
     pages/             the fixed pages
@@ -85,8 +88,8 @@ for replays.
 
 ## Recordings
 
-Each flight is one `.rpd` file in `data/` (a packaged build uses
-`Documents/Reperix Recordings`), named `YYYY-MM-DD_HHMM_<name>.rpd`. It is
+Each flight is one `.rpd` file in `data/` (a packaged build uses `recordings/` in
+the user data folder; the Flights page opens it), named `YYYY-MM-DD_HHMM_<name>.rpd`. It is
 SQLite underneath; [docs/rpd-format.md](docs/rpd-format.md) is the
 specification. The Flights page lists every `.rpd` file in the folder, replays
 them, and exports any of them to CSV for analysis.
@@ -107,14 +110,20 @@ The map is drawn by [MapLibre](https://maplibre.org) from
 `.pmtiles` file. There is no API key. The "© OpenStreetMap contributors" credit
 is a licence condition, so it must stay visible.
 
-- **Saved maps** are `.pmtiles` files covering an area, imported in Settings →
-  Offline maps and kept in `maps/` in the user data folder. They work with no internet.
+- **Saved maps** are `.pmtiles` files covering an area, downloaded or imported on the
+  Maps page and kept in `maps/` in the user data folder. They work with no internet.
+  There is no index: a downloaded map's centre and radius are in its own metadata
+  (`reperix:area`), so the file can be copied to another laptop and imported there.
+- **My location** on the Maps page comes from the operating system. On macOS, allow
+  the app (Electron, in development) in System Settings → Privacy & Security →
+  Location Services: Electron doesn't ask. A packaged build also needs
+  `NSLocationUsageDescription` in its Info.plist.
 - **Online**, tiles come from one world file and are cached in `map-cache/` as they
-  are looked at. `WORLD_MAP_URL` in `src/main/maps/onlineMap.ts` says where from.
+  are looked at. The Maps page can clear them. `WORLD_MAP_URL` in `src/main/maps/worldMap.ts` says where from.
   **Set it to our own copy before release:** until then the app uses Protomaps' own
   server, which is for development only.
 
-To make a file for an area, use the
+To make a file for an area without the app, use the
 [pmtiles tool](https://docs.protomaps.com/pmtiles/cli) with a
 [recent build](https://maps.protomaps.com/builds/):
 

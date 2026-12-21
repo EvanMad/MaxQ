@@ -1,10 +1,11 @@
 import { app, dialog, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
-import { IPC, type FlightState, type ReplayState, type TelemetryEvent } from '@shared/ipc'
+import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
 import { LayoutStore } from './layouts/layoutFile'
+import { MapDownloads } from './maps/MapDownloads'
 import { MapLibrary } from './maps/MapLibrary'
 import { OnlineMap } from './maps/onlineMap'
 import { handleMapRequests, registerMapScheme } from './maps/protocol'
@@ -35,13 +36,18 @@ function sendFlightState(state: FlightState): void {
   mainWindow?.webContents.send(IPC.flightState, state)
 }
 
+function sendMapDownload(state: MapDownload): void {
+  mainWindow?.webContents.send(IPC.mapsDownloadState, state)
+}
+
 /**
  * Where flights are recorded and recordings are listed: data/ in the project
- * during development, where the Python scripts look; a packaged app has no
- * meaningful working directory, so it uses a folder in Documents.
+ * during development, where the Python scripts look; the app's own data folder
+ * when packaged. Not Documents: macOS asks before an app may use it, and iCloud
+ * or OneDrive may sync it while a flight is being written.
  */
 function recordingsDir(): string {
-  return is.dev ? join(process.cwd(), 'data') : join(app.getPath('documents'), 'Reperix Recordings')
+  return is.dev ? join(process.cwd(), 'data') : join(app.getPath('userData'), 'recordings')
 }
 
 /** Receive time as stored in the database: UTC `HH:MM:SS.mmm`. */
@@ -136,6 +142,8 @@ app.whenReady().then(() => {
   })
 
   const maps = new MapLibrary(join(app.getPath('userData'), 'maps'))
+  void maps.cleanUp()
+  const viewedTiles = join(app.getPath('userData'), 'map-cache')
   registerIpcHandlers({
     serial: serialService,
     flights: flightService,
@@ -144,10 +152,13 @@ app.whenReady().then(() => {
     library: new RecordingLibrary(dir, () => [flightService.activePath]),
     layouts: new LayoutStore(join(app.getPath('userData'), 'layouts.json')),
     maps,
+    downloads: new MapDownloads(maps, sendMapDownload),
+    // Versions before Protomaps kept theirs in tile-cache, which nothing reads now.
+    viewedMapDirs: [viewedTiles, join(app.getPath('userData'), 'tile-cache')],
     telemetry: send,
     window: () => mainWindow,
   })
-  handleMapRequests(maps, new OnlineMap(join(app.getPath('userData'), 'map-cache')))
+  handleMapRequests(maps, new OnlineMap(viewedTiles))
   createWindow()
 
   app.on('activate', () => {

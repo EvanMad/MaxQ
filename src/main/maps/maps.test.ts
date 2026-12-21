@@ -16,7 +16,7 @@ function varint(n: number): number[] {
 function pmtiles({ zxy = [1, 0, 0] as [number, number, number], tile = 'tile', type = TileType.Mvt, layers = ['earth', 'water', 'roads'] } = {}): Buffer {
   const directory = Buffer.from([1, zxyToTileId(...zxy), 1, tile.length, 1].flatMap(varint))
   const metadata = Buffer.from(
-    JSON.stringify({ vector_layers: layers.map(id => ({ id })), 'planetiler:osm:osmosisreplicationtime': '2026-06-01T00:00:00Z' }),
+    JSON.stringify({ vector_layers: layers.map(id => ({ id })) }),
   )
   const header = Buffer.alloc(127)
   header.write('PMTiles')
@@ -58,7 +58,7 @@ describe('MapLibrary', () => {
     const bytes = pmtiles()
     expect(await library.import(source('Cape Wrath.pmtiles', bytes))).toBe('Cape Wrath.pmtiles')
     expect(await library.list()).toEqual([
-      { file: 'Cape Wrath.pmtiles', sizeBytes: bytes.length, bounds: [-5.3, 58.42, -4.58, 58.8], dataDate: '2026-06-01T00:00:00Z', error: null },
+      { file: 'Cape Wrath.pmtiles', sizeBytes: bytes.length, bounds: [-5.3, 58.42, -4.58, 58.8], maxZoom: 15, area: null, error: null },
     ])
     expect(text(await library.tile(1, 0, 0))).toBe('tile')
     expect(await library.tile(1, 1, 1)).toBeNull()

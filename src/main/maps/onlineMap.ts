@@ -2,36 +2,14 @@ import { randomUUID } from 'crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 import { PMTiles } from 'pmtiles'
+import { TIMEOUT_MS, worldMapUrl } from './worldMap'
 
-/**
- * The online map: one Protomaps file covering the world, on any storage that
- * serves parts of a file. Only the tiles looked at are fetched.
- *
- * Set this to our own copy before release. While it is null, the newest build on
- * Protomaps' server is used, which is for development only: they ask apps not
- * to rely on it, and each build is deleted after about a week.
- * https://docs.protomaps.com/basemaps/downloads
- */
-const WORLD_MAP_URL: string | null = null
-
-const PROTOMAPS_BUILDS = 'https://build.protomaps.com'
-const TIMEOUT_MS = 15_000
-const DAY_MS = 86_400_000
-
-async function newestBuild(): Promise<string> {
-  for (let daysAgo = 0; daysAgo < 7; daysAgo++) {
-    const date = new Date(Date.now() - daysAgo * DAY_MS).toISOString().slice(0, 10).replaceAll('-', '')
-    const url = `${PROTOMAPS_BUILDS}/${date}.pmtiles`
-    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(TIMEOUT_MS) })
-    if (res.ok) return url
-  }
-  throw new Error('No recent Protomaps build found')
-}
+/** The map for places that aren't saved: tiles are fetched as they are looked at. */
 
 /** Opens the world map. Replaced in tests. */
 export type OpenArchive = () => Promise<Pick<PMTiles, 'getZxy'>>
 
-const openWorldMap: OpenArchive = async () => new PMTiles(WORLD_MAP_URL ?? (await newestBuild()))
+const openWorldMap: OpenArchive = async () => new PMTiles(await worldMapUrl())
 
 export class OnlineMap {
   private archive: ReturnType<OpenArchive> | null = null

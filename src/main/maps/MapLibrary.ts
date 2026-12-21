@@ -1,16 +1,21 @@
+import { randomUUID } from 'crypto'
 import { constants, existsSync } from 'fs'
 import { copyFile, mkdir, open, readdir, rename, rm, stat, type FileHandle } from 'fs/promises'
 import { basename, join } from 'path'
 import { PMTiles, TileType, type Header, type RangeResponse, type Source } from 'pmtiles'
 import type { SavedMap } from '@shared/ipc'
+import { isMapArea } from '@shared/mapArea'
+import { AREA_KEY } from './extract'
 
 /**
  * The maps saved for offline use: one folder of `.pmtiles` files, each an area
  * cut from the Protomaps basemap (OpenStreetMap data). The file is both the
- * storage and what the user copies to another laptop, so there is no index.
+ * storage and what the user copies to another laptop, so there is no index: what
+ * is known about a map is in its own metadata.
  */
 
 export const MAP_EXTENSION = '.pmtiles'
+const TMP_EXTENSION = '.pmtiles.tmp'
 
 /** Layers the map style draws. A file without them would import and then show nothing. */
 const REQUIRED_LAYERS = ['earth', 'water', 'roads']
@@ -59,8 +64,7 @@ async function openMap(path: string): Promise<OpenMap> {
       throw new MapFileError(`${file} isn't a Protomaps basemap`)
     }
 
-    // When the OpenStreetMap data was taken, as Protomaps' builds record it.
-    const dataDate = metadata['planetiler:osm:osmosisreplicationtime']
+    const area = metadata[AREA_KEY]
     return {
       handle,
       archive,
@@ -69,7 +73,8 @@ async function openMap(path: string): Promise<OpenMap> {
         file,
         sizeBytes: size,
         bounds: [header.minLon, header.minLat, header.maxLon, header.maxLat],
-        dataDate: typeof dataDate === 'string' ? dataDate : null,
+        maxZoom: header.maxZoom,
+        area: isMapArea(area) ? area : null,
         error: null,
       },
     }
@@ -107,32 +112,48 @@ export class MapLibrary {
           return (await this.open(file)).info
         } catch (err) {
           const sizeBytes = await stat(join(this.dir, file)).then(s => s.size, () => 0)
-          return { file, sizeBytes, bounds: null, dataDate: null, error: (err as Error).message }
+          return { file, sizeBytes, bounds: null, maxZoom: null, area: null, error: (err as Error).message }
         }
       }),
     )
   }
 
-  /** Checks a map file and copies it in, never over one already here. Returns its name in the library. */
+  /** Checks a map file and copies it in. Returns its name in the library. */
   async import(path: string): Promise<string> {
     const { handle } = await openMap(path)
     await handle.close()
+    return this.add(basename(path, MAP_EXTENSION), tmp => copyFile(path, tmp, constants.COPYFILE_FICLONE))
+  }
 
+  /**
+   * Adds the map that `write` makes at the path it is given, never replacing one
+   * already here. Returns its name in the library.
+   */
+  async add(name: string, write: (path: string) => Promise<void>): Promise<string> {
     await mkdir(this.dir, { recursive: true })
-    const stem = basename(path, MAP_EXTENSION)
-    let file = stem + MAP_EXTENSION
-    for (let n = 2; existsSync(join(this.dir, file)); n++) file = `${stem} (${n})${MAP_EXTENSION}`
+    const stem = name.replace(/[\x00-\x1f/\\:*?"<>|]+/g, ' ').replace(/^[\s.]+/, '').trim().slice(0, 60) || 'Map'
 
-    // Copy then rename, so a crash or a full disk can't leave part of a map in the library.
-    const tmp = join(this.dir, `.${file}.tmp`)
+    // Finished and checked before it gets its name, so part of a map can never be in the library.
+    const tmp = join(this.dir, `.${randomUUID()}${TMP_EXTENSION}`)
     try {
-      await copyFile(path, tmp, constants.COPYFILE_FICLONE)
+      await write(tmp)
+      const { handle } = await openMap(tmp)
+      await handle.close()
+      let file = stem + MAP_EXTENSION
+      for (let n = 2; existsSync(join(this.dir, file)); n++) file = `${stem} (${n})${MAP_EXTENSION}`
       await rename(tmp, join(this.dir, file))
+      return file
     } catch (err) {
       await rm(tmp, { force: true })
-      throw new MapFileError(`Couldn't save ${file}: ${(err as Error).message}`)
+      throw err
     }
-    return file
+  }
+
+  /** Deletes what a crash left of unfinished maps. Call at startup, before adding any. */
+  async cleanUp(): Promise<void> {
+    const names = await readdir(this.dir).catch(() => [] as string[])
+    const unfinished = names.filter(n => n.startsWith('.') && n.endsWith(TMP_EXTENSION))
+    await Promise.all(unfinished.map(n => rm(join(this.dir, n), { force: true })))
   }
 
   async remove(file: string): Promise<void> {

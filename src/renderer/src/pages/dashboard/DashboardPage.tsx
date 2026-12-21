@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { LayoutGrid, Plus, Settings2, Trash2, X } from 'lucide-react'
+import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles } from '@/components/ui/Dialog'
 import { FreshnessContext, useFreshnessClock } from '@/state/freshness'
 import { useFrames } from '@/state/telemetry'
@@ -234,15 +235,11 @@ function PanelControls({ pageId, panel }: { pageId: string; panel: PanelItem }) 
           {options.map(o => (
             <label key={o.key} className="flex flex-col gap-1 text-xs text-muted-foreground">
               {o.label}
-              <select
+              <Combobox
                 value={panel.config[o.key]}
-                onChange={e => dashboards.configurePanel(pageId, panel.id, o.key, e.target.value)}
-                className="rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                {o.choices.map(c => (
-                  <option key={c.value} value={c.value}>{c.label}</option>
-                ))}
-              </select>
+                options={o.choices}
+                onChange={value => dashboards.configurePanel(pageId, panel.id, o.key, value)}
+              />
             </label>
           ))}
         </div>

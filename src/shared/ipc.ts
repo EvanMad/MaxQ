@@ -4,6 +4,8 @@
  * them; all three compile against these types.
  */
 
+import type { Bounds, MapArea } from './mapArea'
+
 export const IPC = {
   listPorts:  'serial:list-ports',
   connect:    'serial:connect',
@@ -40,6 +42,13 @@ export const IPC = {
   mapsList:   'maps:list',
   mapsImport: 'maps:import',
   mapsRemove: 'maps:remove',
+  mapsMeasure:       'maps:measure',
+  mapsDownload:      'maps:download',
+  mapsCancel:        'maps:cancel',
+  mapsGetDownload:   'maps:get-download',
+  mapsDownloadState: 'maps:download-state',
+  mapsViewedSize:    'maps:viewed-size',
+  mapsClearViewed:   'maps:clear-viewed',
 } as const
 
 /**
@@ -188,15 +197,28 @@ export interface SavedMap {
   file: string
   sizeBytes: number
   /** West, south, east, north, in degrees; null when the file can't be used (`error` says why). */
-  bounds: [number, number, number, number] | null
-  /** When its OpenStreetMap data was taken, ISO 8601. */
-  dataDate: string | null
+  bounds: Bounds | null
+  /** The most detailed zoom it has; the world map's is 15. */
+  maxZoom: number | null
+  /** What was asked for, when the app downloaded it. */
+  area: MapArea | null
   error: string | null
 }
 
 /** `error` is absent when the user cancelled the file dialog. */
 export type MapImportResult = { ok: true; file: string } | { ok: false; error?: string }
 export type MapRemoveResult = { ok: true } | { ok: false; error: string }
+
+export type MapMeasureResult = { ok: true; bytes: number } | { ok: false; error: string }
+export type MapDownloadResult = { ok: true } | { ok: false; error: string }
+
+/** The map being downloaded, or how the last one ended. */
+export type MapDownload =
+  | { status: 'idle' }
+  /** `bytesTotal` is null until the size is known. */
+  | { status: 'running'; name: string; bytesDone: number; bytesTotal: number | null }
+  | { status: 'done'; file: string }
+  | { status: 'failed'; name: string; error: string }
 
 export interface RecordingLibraryListing {
   /** The folder listed. */
@@ -224,7 +246,7 @@ export interface GseApi {
     onState(callback: (state: FlightState) => void): () => void
   }
 
-  /** The recordings folder: data/ in development, Documents/Reperix Recordings when packaged. */
+  /** The recordings folder: data/ in development, recordings/ in the user data folder when packaged. */
   library: {
     /** Every `.rpd` file in the folder, with a summary of each. */
     list(): Promise<RecordingLibraryListing>
@@ -252,6 +274,18 @@ export interface GseApi {
     /** Asks for a `.pmtiles` file and copies it in. */
     import(): Promise<MapImportResult>
     remove(file: string): Promise<MapRemoveResult>
+
+    /** How big an area would be to download. */
+    measure(area: MapArea): Promise<MapMeasureResult>
+    /** Starts downloading an area; `onDownload` follows it. */
+    download(name: string, area: MapArea): Promise<MapDownloadResult>
+    cancelDownload(): Promise<void>
+    getDownload(): Promise<MapDownload>
+    onDownload(callback: (state: MapDownload) => void): () => void
+
+    /** Bytes used by map tiles kept from looking around online. */
+    viewedSize(): Promise<number>
+    clearViewed(): Promise<MapRemoveResult>
   }
 
   replay: {
