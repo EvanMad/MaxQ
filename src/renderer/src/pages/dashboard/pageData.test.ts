@@ -33,6 +33,9 @@ describe('sanitizePanels', () => {
     expect(sanitizePanels([panel({ device: 7 })])[0]).not.toHaveProperty('device')
     const [a, b] = sanitizePanels([panel({ device: 'f1' }), panel({ device: 'f2', y: 9 })], { freshIds: true, devices: ['f1'] })
     expect([a.device, b.device]).toEqual(['f1', undefined])
+    const other = panel({ device: 'f2', driver: 'fluctus' })
+    expect(sanitizePanels([other], { freshIds: true, devices: ['f1'] })[0]).toMatchObject({ device: 'f2', driver: 'fluctus' })
+    expect(sanitizePanels([panel({ device: 'f1', driver: '?' })])).toEqual([panel({ device: 'f1' })])
   })
 
   it('replaces duplicate ids, and every id when asked', () => {

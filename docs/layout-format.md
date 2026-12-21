@@ -36,6 +36,7 @@ imports the same format, and a page's right-click menu exports that page alone.
 | `panel.kind` | A key of `PANEL_TYPES` (`src/renderer/src/pages/dashboard/panels/index.tsx`), e.g. `altitude`, `chart`, `map`. |
 | `panel.x`, `y`, `w`, `h` | Position and size in grid cells. The grid is 12 columns wide and as many rows tall as the panels need. |
 | `panel.device` | The id of the device it shows, from `devices.json`. Left out if it was never set to one: the panel then shows the only device that can fill it, asks if there are several, or shows them all if its kind can. |
+| `panel.driver` | That device's driver, e.g. `fluctus`. In a flight without that exact device, the panel shows the only one with this driver, unless both are set up on this computer. |
 | `panel.config` | The panel's options, all strings. The keys and allowed values are each kind's `options`. |
 
 Only what makes a panel distinct is stored. How it looks, its minimum size and
@@ -51,7 +52,7 @@ Readers must accept anything and keep what they can:
 - Sizes are kept to the grid and to the kind's minimum. Overlapping panels are
   moved down until they don't overlap.
 - A device that isn't in the flight on screen is kept, and the panel says so. Importing
-  forgets devices that aren't set up on this computer.
+  forgets devices that aren't set up on this computer, unless their driver is given.
 - Unknown or invalid options fall back to the kind's default. Unknown keys are
   dropped.
 

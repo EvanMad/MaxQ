@@ -2,6 +2,7 @@ import {
   Activity, Battery, Compass, Crosshair, Gauge, LayoutDashboard, Map, Mountain, Navigation, Radio, Satellite, Signal,
   type LucideIcon,
 } from 'lucide-react'
+import { driverById } from '@shared/drivers'
 import { fitRect, settle, type Item } from './layout'
 import { isPanelKind, panelConfig, panelType, type PanelKind } from './panels'
 
@@ -17,6 +18,8 @@ export interface PanelItem extends Item {
   config: Record<string, string>
   /** The id of the device it shows; none if it was never set to one. */
   device?: string
+  /** That device's driver, to find one like it in a flight recorded with other devices. */
+  driver?: string
 }
 
 /** A page the user builds from panels. Listed in the sidebar, in order. */
@@ -88,7 +91,7 @@ export function cleanName(v: unknown): string {
 export interface SanitizeOptions {
   /** Give every page and panel a new id, as when importing, so nothing clashes with pages already here. */
   freshIds?: boolean
-  /** Forget devices not in this list, as when importing: another computer's mean nothing here. */
+  /** Forget devices not in this list if their driver isn't given either, as when importing: they mean nothing here. */
   devices?: readonly string[]
 }
 
@@ -103,8 +106,9 @@ export function sanitizePanels(raw: unknown, { freshIds = false, devices }: Sani
     const id = !freshIds && typeof p.id === 'string' && p.id && !seen.has(p.id) ? p.id : newId()
     seen.add(id)
     const rect = fitRect({ x: x as number, y: y as number, w: w as number, h: h as number }, panelType(p.kind).min)
-    const device = typeof p.device === 'string' && p.device && (!devices || devices.includes(p.device)) ? p.device : undefined
-    return [{ id, kind: p.kind, ...rect, config: panelConfig(p.kind, p.config), ...(device && { device }) }]
+    const driver = typeof p.driver === 'string' && driverById(p.driver) ? p.driver : undefined
+    const device = typeof p.device === 'string' && p.device && (!devices || driver || devices.includes(p.device)) ? p.device : undefined
+    return [{ id, kind: p.kind, ...rect, config: panelConfig(p.kind, p.config), ...(device && { device }), ...(device && driver && { driver }) }]
   })
   return settle(items)
 }

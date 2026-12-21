@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LayoutGrid, Plus, Settings2, Trash2, X } from 'lucide-react'
+import type { Device } from '@shared/device'
 import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles } from '@/components/ui/Dialog'
 import { Panel, PanelDevice } from '@/components/ui/Panel'
@@ -10,7 +11,7 @@ import { useTelemetry, withDevices } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 import { Grid } from './Grid'
 import { PAGE_ICONS, PAGE_NAME_MAX, dashboards, type Dashboard, type PageIcon, type PanelItem } from './store'
-import { panelSource } from './panelDevice'
+import { deviceFor, panelSource } from './panelDevice'
 import { PANEL_TYPES, panelConfig, panelOptions, panelType, type ColoredData, type PanelKind } from './panels'
 
 /** The devices of the flight or replay on screen or, before there is one, those that would be in it. */
@@ -66,8 +67,8 @@ export default function DashboardPage({
   onDelete: () => void
 }) {
   const devices = usePanelDevices()
-  const setUp = useDevices()
-  const names = useMemo(() => new Map(setUp.map(d => [d.id, d.name])), [setUp])
+  const configured = useDevices()
+  const setUp = useMemo(() => new Map(configured.map(d => [d.id, d])), [configured])
   const freshness = useFreshnessClock()
   const id = page.id
 
@@ -90,7 +91,7 @@ export default function DashboardPage({
   // Leaving the page mid-edit still tidies the name.
   useEffect(() => () => dashboards.finishEditing(id), [id])
 
-  function add(kind: PanelKind, device?: string) {
+  function add(kind: PanelKind, device?: Device) {
     const panelId = dashboards.addPanel(id, kind, device)
     requestAnimationFrame(() =>
       document.querySelector(`[data-panel="${panelId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
@@ -105,8 +106,8 @@ export default function DashboardPage({
           editing={editing}
           minSize={p => panelType(p.kind).min}
           onChange={panels => dashboards.setPanels(id, panels)}
-          renderItem={p => <PanelView pageId={id} panel={p} devices={devices} names={names} />}
-          renderControls={p => <PanelControls pageId={id} panel={p} devices={devices} names={names} />}
+          renderItem={p => <PanelView pageId={id} panel={p} devices={devices} setUp={setUp} />}
+          renderControls={p => <PanelControls pageId={id} panel={p} devices={devices} setUp={setUp} />}
         />
       </FreshnessByDevice>
 
@@ -163,16 +164,16 @@ interface PanelProps {
   panel: PanelItem
   /** Those in the flight or replay on screen, or set up if there is none. */
   devices: readonly ColoredData[]
-  /** Of every device set up, by id. */
-  names: ReadonlyMap<string, string>
+  /** Every device set up here, by id. */
+  setUp: ReadonlyMap<string, Device>
 }
 
 /** A panel with its device's data, if it can be told which that is. */
-function PanelView({ pageId, panel, devices, names }: PanelProps) {
+function PanelView({ pageId, panel, devices, setUp }: PanelProps) {
   const type = panelType(panel.kind)
   const freshness = useContext(FreshnessByDevice)
   // Kept between renders, as a panel redraws what it shows when this changes.
-  const source = useMemo(() => panelSource(panel, devices, names), [panel, devices, names])
+  const source = useMemo(() => panelSource(panel, devices, setUp), [panel, devices, setUp])
 
   if ('problem' in source) return <EmptyPanel title={type.label}>{source.problem}</EmptyPanel>
   if ('choose' in source) {
@@ -182,7 +183,7 @@ function PanelView({ pageId, panel, devices, names }: PanelProps) {
           <button
             key={device.id}
             className={cn(buttonStyles.outline, 'max-w-full px-3 py-1.5')}
-            onClick={() => dashboards.setPanelDevice(pageId, panel.id, device.id, driver)}
+            onClick={() => dashboards.setPanelDevice(pageId, panel.id, device, driver)}
           >
             <span className="truncate">{device.name}</span>
           </button>
@@ -191,8 +192,9 @@ function PanelView({ pageId, panel, devices, names }: PanelProps) {
     )
   }
   const only = source.show.length === 1 ? source.show[0].device : null
+  const standingIn = only !== null && panel.device !== undefined && only.id !== panel.device
   return (
-    <PanelDevice value={only && devices.length > 1 ? only.name : null}>
+    <PanelDevice value={only && (devices.length > 1 || standingIn) ? only.name : null}>
       <FreshnessContext value={(only && freshness.get(only.id)) || NO_PACKETS}>{type.render(source.show, panel.config)}</FreshnessContext>
     </PanelDevice>
   )
@@ -245,7 +247,7 @@ function IconMenu({ icon, onPick }: { icon: PageIcon; onPick: (icon: PageIcon) =
 }
 
 /** The kinds of panel, for each device what it can fill. With several devices, those come first. */
-function AddMenu({ devices, onAdd }: { devices: readonly ColoredData[]; onAdd: (kind: PanelKind, device?: string) => void }) {
+function AddMenu({ devices, onAdd }: { devices: readonly ColoredData[]; onAdd: (kind: PanelKind, device?: Device) => void }) {
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -290,7 +292,7 @@ function AddMenu({ devices, onAdd }: { devices: readonly ColoredData[]; onAdd: (
                   className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-accent"
                   onClick={() => {
                     // With one device there is nothing to choose, and the panel works in any flight.
-                    onAdd(kind, several ? chosen?.device.id : undefined)
+                    onAdd(kind, several ? chosen?.device : undefined)
                     setOpen(false)
                   }}
                 >
@@ -305,13 +307,13 @@ function AddMenu({ devices, onAdd }: { devices: readonly ColoredData[]; onAdd: (
   )
 }
 
-function PanelControls({ pageId, panel, devices, names }: PanelProps) {
+function PanelControls({ pageId, panel, devices, setUp }: PanelProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, ref, () => setOpen(false))
 
   const type = panelType(panel.kind)
-  const own = devices.find(d => d.device.id === panel.device)
+  const own = deviceFor(panel, devices, setUp)
   const options = panelOptions(panel.kind, (own ? [own] : devices).map(d => d.driver))
   // Any device that can fill this kind of panel, whatever value it is set to now.
   const able = devices.filter(d => type.supports(d.driver, panel.config) || type.supports(d.driver, panelConfig(panel.kind, {})))
@@ -343,12 +345,13 @@ function PanelControls({ pageId, panel, devices, names }: PanelProps) {
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Device
               <Combobox
-                value={panel.device ?? ''}
+                value={own?.device.id ?? panel.device ?? ''}
                 options={deviceChoices}
-                onChange={value =>
-                  dashboards.setPanelDevice(pageId, panel.id, value || undefined, devices.find(d => d.device.id === value)?.driver)
-                }
-                format={value => names.get(value) ?? ''}
+                onChange={value => {
+                  const picked = devices.find(d => d.device.id === value)
+                  dashboards.setPanelDevice(pageId, panel.id, picked?.device, picked?.driver)
+                }}
+                format={value => setUp.get(value)?.name ?? ''}
                 placeholder="Select…"
               />
             </label>

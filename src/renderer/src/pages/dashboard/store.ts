@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { Device } from '@shared/device'
 import type { Driver } from '@shared/drivers'
 import { firstFit, settle } from './layout'
 import { panelConfig, panelType, type PanelKind } from './panels'
@@ -128,12 +129,12 @@ export const dashboards = {
     update(id, p => ({ ...p, panels: settle(panels) }))
   },
   /** Adds a panel in the first gap it fits, returning its id. */
-  addPanel(id: string, kind: PanelKind, device?: string): string {
+  addPanel(id: string, kind: PanelKind, device?: Device): string {
     const { size } = panelType(kind)
     const panelId = newId()
     update(id, p => ({
       ...p,
-      panels: settle([...p.panels, { id: panelId, kind, ...firstFit(p.panels, size), ...size, config: panelConfig(kind, {}), ...(device && { device }) }]),
+      panels: settle([...p.panels, { id: panelId, kind, ...firstFit(p.panels, size), ...size, config: panelConfig(kind, {}), ...(device && { device: device.id, driver: device.driver }) }]),
     }))
     return panelId
   },
@@ -141,14 +142,15 @@ export const dashboards = {
     update(id, p => ({ ...p, panels: settle(p.panels.filter(q => q.id !== panelId)) }))
   },
   /** Sets the device a panel shows; undefined for all of them, on a kind that can show several. */
-  setPanelDevice(id: string, panelId: string, device: string | undefined, driver?: Driver): void {
+  setPanelDevice(id: string, panelId: string, device: Device | undefined, driver?: Driver): void {
     update(id, p => ({
       ...p,
-      panels: p.panels.map(({ device: _, ...q }) => {
-        if (q.id !== panelId) return _ === undefined ? q : { ...q, device: _ }
+      panels: p.panels.map(panel => {
+        if (panel.id !== panelId) return panel
+        const { device: _device, driver: _driver, ...q } = panel
         // A value the new device doesn't send goes back to the default.
         const config = !driver || panelType(q.kind).supports(driver, q.config) ? q.config : panelConfig(q.kind, { ...q.config, field: undefined })
-        return { ...q, config, ...(device && { device }) }
+        return { ...q, config, ...(device && { device: device.id, driver: device.driver }) }
       }),
     }))
   },
