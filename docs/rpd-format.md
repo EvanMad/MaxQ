@@ -165,5 +165,5 @@ for frame_id, ts, raw_hex, rssi, snr in db.execute("SELECT id, ts, raw_hex, rssi
 For analysis, the app's **Export CSV** (on the Flights page) is usually easier.
 It writes one row per frame with the payload already decoded: `frame`,
 `received_at` (full UTC time), `t_s` (seconds since the first frame), `rssi`,
-`snr`, every decoded field, `message` and `raw_hex`. CSV is an export only; the
+`snr`, every decoded field, the tracker's own maximums (one per packet), `message` and `raw_hex`. CSV is an export only; the
 app doesn't read it back.

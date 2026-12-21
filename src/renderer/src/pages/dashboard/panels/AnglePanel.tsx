@@ -1,7 +1,6 @@
 import { Panel } from '@/components/ui/Panel'
 import type { ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
-import { angleDegrees } from '../series'
 import { DialLayout } from './DialLayout'
 
 const SIZE = 140
@@ -10,17 +9,20 @@ const R = 52
 const ROCKET_LENGTH = 44 // centre to nose
 const ROCKET_TAIL = 14   // centre to tail
 const NOSE = 5
-const LABELS = [0, 90, 180, 270]
+const LABELS = [0, 90, 180]
+/** The angle sent when the rocket is upright. */
+const UPRIGHT = 90
 
-/** Green near vertical, amber past 30°, red past 90°. */
+/** Green within 30° of upright, amber within 60°, red beyond. */
 function tiltColor(deg: number): string {
-  return deg < 30 ? '#34d399' : deg < 90 ? '#f59e0b' : '#f87171'
+  const tilt = Math.abs(deg - UPRIGHT)
+  return tilt < 30 ? '#34d399' : tilt < 60 ? '#f59e0b' : '#f87171'
 }
 
-/** The rocket's tilt from vertical: 0° points straight up, increasing clockwise. */
+/** The rocket's angle, 0–180°: 90° points straight up, 0° left and 180° right. */
 export function AnglePanel({ frames }: { frames: readonly ParsedFrame[] }) {
   const latest = frames.at(-1)?.packet
-  const deg = latest ? angleDegrees(latest.angle) : 0
+  const deg = latest ? latest.angle : UPRIGHT
   const color = tiltColor(deg)
 
   return (
@@ -45,7 +47,7 @@ export function AnglePanel({ frames }: { frames: readonly ParsedFrame[] }) {
             })}
 
             {LABELS.map(d => {
-              const a = ((d - 90) * Math.PI) / 180
+              const a = ((d - 180) * Math.PI) / 180
               return (
                 <text key={d}
                   x={(C + Math.cos(a) * (R - 14)).toFixed(1)}
@@ -57,8 +59,8 @@ export function AnglePanel({ frames }: { frames: readonly ParsedFrame[] }) {
               )
             })}
 
-            {/* Rocket, drawn pointing up and turned by the angle */}
-            <g transform={`rotate(${deg} ${C} ${C})`} fill={color}>
+            {/* Rocket, drawn pointing up and turned by its distance from upright */}
+            <g transform={`rotate(${deg - UPRIGHT} ${C} ${C})`} fill={color}>
               <line x1={C} y1={C + ROCKET_TAIL} x2={C} y2={C - ROCKET_LENGTH} stroke={color} strokeWidth="3" strokeLinecap="round" />
               <polygon points={`${C},${C - ROCKET_LENGTH - NOSE} ${C - NOSE * 0.6},${C - ROCKET_LENGTH} ${C + NOSE * 0.6},${C - ROCKET_LENGTH}`} />
             </g>

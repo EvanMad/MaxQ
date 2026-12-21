@@ -4,7 +4,9 @@ import { EndFlightDialog } from '@/components/FlightDialogs'
 import { useConnection } from '@/context/ConnectionContext'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
 import { formatDuration, useReplay } from '@/state/replay'
+import { useFrames } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
+import { flightState } from '@shared/packet'
 
 const BLINK_MS = 350
 
@@ -84,6 +86,17 @@ export default function StatusBar() {
   )
 }
 
+/** The rocket's flight state, as of the last packet. */
+function RocketState() {
+  const latest = useFrames().at(-1)
+  if (!latest) return null
+  return (
+    <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider" title="Flight state in the last packet">
+      {flightState(latest.packet.status)}
+    </span>
+  )
+}
+
 function LastPacket({ at }: { at: Date | null }) {
   if (!at) return null
   return (
@@ -155,6 +168,7 @@ function FlightStatus({
       />
       <span className="truncate text-xs text-muted-foreground">{status}</span>
       <LastPacket at={lastPacketAt} />
+      <RocketState />
 
       <div className="flex-1" />
 
@@ -187,6 +201,7 @@ function ReplayStatus({ name, lastPacketAt, blink }: { name: string | null; last
         Replay · <span className="truncate font-medium text-foreground">{name}</span>
       </span>
       <LastPacket at={lastPacketAt} />
+      <RocketState />
       <div className="flex-1" />
       <ReplayControls />
     </>
