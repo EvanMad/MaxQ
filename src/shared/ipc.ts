@@ -36,6 +36,10 @@ export const IPC = {
   layoutsSave:   'layouts:save',
   layoutsExport: 'layouts:export',
   layoutsImport: 'layouts:import',
+
+  mapsList:   'maps:list',
+  mapsImport: 'maps:import',
+  mapsRemove: 'maps:remove',
 } as const
 
 /**
@@ -179,6 +183,21 @@ export type LayoutsSaveResult = { ok: true } | { ok: false; error: string }
 /** Pages read from a file the user picked. `error` is absent when they cancelled. */
 export type LayoutsImportResult = { ok: true; pages: unknown[]; file: string } | { ok: false; error?: string }
 
+/** A map saved for offline use: one `.pmtiles` file. */
+export interface SavedMap {
+  file: string
+  sizeBytes: number
+  /** West, south, east, north, in degrees; null when the file can't be used (`error` says why). */
+  bounds: [number, number, number, number] | null
+  /** When its OpenStreetMap data was taken, ISO 8601. */
+  dataDate: string | null
+  error: string | null
+}
+
+/** `error` is absent when the user cancelled the file dialog. */
+export type MapImportResult = { ok: true; file: string } | { ok: false; error?: string }
+export type MapRemoveResult = { ok: true } | { ok: false; error: string }
+
 export interface RecordingLibraryListing {
   /** The folder listed. */
   dir: string
@@ -225,6 +244,14 @@ export interface GseApi {
     export(pages: unknown[], name: string): Promise<SaveFileResult>
     /** Asks for a layout file and returns its pages. */
     import(): Promise<LayoutsImportResult>
+  }
+
+  /** Maps saved for offline use, in the user data folder. */
+  maps: {
+    list(): Promise<SavedMap[]>
+    /** Asks for a `.pmtiles` file and copies it in. */
+    import(): Promise<MapImportResult>
+    remove(file: string): Promise<MapRemoveResult>
   }
 
   replay: {

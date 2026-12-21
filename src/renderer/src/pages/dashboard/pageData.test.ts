@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-// The map panel pulls in Leaflet, which needs a browser; these tests only need the panel specs.
+// The map panel pulls in MapLibre, which needs a browser; these tests only need the panel specs.
 vi.mock('@/components/TrackMap', () => ({ TrackMap: () => null }))
 
 const { sanitizePages, sanitizePanels, starterPages, cleanName } = await import('./pageData')

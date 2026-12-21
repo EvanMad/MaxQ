@@ -118,3 +118,42 @@ body {
   background-color: var(--background);
   color: var(--foreground);
 }
+
+/* The map's controls, in the app's colours. */
+.maplibregl-map {
+  font: inherit;
+}
+.maplibregl-ctrl-group,
+.maplibregl-ctrl.maplibregl-ctrl-scale,
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: color-mix(in oklab, var(--card) 85%, transparent);
+  color: var(--foreground);
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+}
+.maplibregl-ctrl.maplibregl-ctrl-scale {
+  border-color: var(--foreground);
+}
+.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.maplibregl-ctrl-group button + button {
+  border-color: var(--border);
+}
+.dark .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+.track-tooltip {
+  pointer-events: none;
+}
+.track-tooltip .maplibregl-popup-content {
+  padding: 6px 8px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font: 11px/1.5 var(--font-mono);
+  white-space: pre;
+}
+.track-tooltip .maplibregl-popup-tip {
+  display: none;
+}

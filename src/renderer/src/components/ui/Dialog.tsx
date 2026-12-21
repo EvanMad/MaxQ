@@ -36,7 +36,6 @@ export function Dialog({
 
   if (!open) return null
   return createPortal(
-    // Above Leaflet's panes, which go up to z-index 1000.
     <div
       className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
       onMouseDown={e => e.target === e.currentTarget && !locked && onClose()}

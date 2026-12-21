@@ -32,3 +32,33 @@ export function trackRuns(track: readonly PositionedFrame[]): TrackRun[] {
   }
   return runs
 }
+
+const at = (f: PositionedFrame): [number, number] => [f.position.lng, f.position.lat]
+
+function dot(f: PositionedFrame): GeoJSON.Feature {
+  return {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: at(f) },
+    properties: { id: f.id, estimated: !hasFix(f) },
+  }
+}
+
+/** What to draw for a track: its lines, and a dot at every position. `from` is the position it carries on from. */
+export function trackFeatures(track: readonly PositionedFrame[], from?: PositionedFrame): GeoJSON.FeatureCollection {
+  const lines = trackRuns(from ? [from, ...track] : track).map(
+    (run): GeoJSON.Feature => ({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: run.frames.map(at) },
+      properties: { estimated: run.estimated },
+    }),
+  )
+  return { type: 'FeatureCollection', features: [...lines, ...track.map(dot)] }
+}
+
+/** The newest position and, when that is an estimate, the last real fix before it. */
+export function headFeatures(track: readonly PositionedFrame[]): GeoJSON.FeatureCollection {
+  const latest = track.at(-1)
+  const fix = track.findLast(hasFix)
+  const heads = [fix, latest].filter((f, i, all) => f !== undefined && all.indexOf(f) === i) as PositionedFrame[]
+  return { type: 'FeatureCollection', features: heads.map(dot) }
+}

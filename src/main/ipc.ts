@@ -10,6 +10,8 @@ import {
   type LayoutsImportResult,
   type LayoutsLoadResult,
   type LayoutsSaveResult,
+  type MapImportResult,
+  type MapRemoveResult,
   type NewFlight,
   RECORDING_EXTENSION,
   type RecordingLibraryListing,
@@ -19,6 +21,7 @@ import {
 } from '@shared/ipc'
 import type { FlightService } from './flight/FlightService'
 import { readLayoutFile, writeLayoutFile, type LayoutStore } from './layouts/layoutFile'
+import { MAP_EXTENSION, type MapLibrary } from './maps/MapLibrary'
 import type { RecordingLibrary } from './replay/library'
 import { loadRecording } from './replay/recording'
 import { recordingToCsv } from './rpd/csv'
@@ -40,6 +43,8 @@ export interface IpcDeps {
   library: RecordingLibrary
   /** The user's pages (layouts.json). */
   layouts: LayoutStore
+  /** Maps saved for offline use. */
+  maps: MapLibrary
   /** Sends an event down the telemetry channel. */
   telemetry(event: TelemetryEvent): void
   window(): BrowserWindow | null
@@ -53,7 +58,7 @@ export interface IpcDeps {
  * no flight (nothing recorded, radio can't connect); a flight (radio frames
  * saved into it); or a replay (screens fed from a recording, radio locked).
  */
-export function registerIpcHandlers({ serial, flights, replay, library, layouts, telemetry, window }: IpcDeps): void {
+export function registerIpcHandlers({ serial, flights, replay, library, layouts, maps, telemetry, window }: IpcDeps): void {
   /** Only a file name the library lists, so the renderer can't name a path elsewhere. */
   const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
   const NOT_IN_LIBRARY = 'Recording not found'
@@ -194,6 +199,37 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
     if (picked.canceled || !file) return { ok: false }
     try {
       return { ok: true, pages: readLayoutFile(file), file: basename(file) }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  // ── Maps ───────────────────────────────────────────────────────────────────
+
+  ipcMain.handle(IPC.mapsList, () => maps.list())
+
+  ipcMain.handle(IPC.mapsImport, async (): Promise<MapImportResult> => {
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import a map',
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile'],
+      filters: [{ name: 'Protomaps maps', extensions: [MAP_EXTENSION.slice(1)] }],
+    }
+    const win = window()
+    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    const file = picked.filePaths[0]
+    if (picked.canceled || !file) return { ok: false }
+    try {
+      return { ok: true, file: await maps.import(file) }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+
+  ipcMain.handle(IPC.mapsRemove, async (_e, file: unknown): Promise<MapRemoveResult> => {
+    try {
+      await maps.remove(String(file))
+      return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }

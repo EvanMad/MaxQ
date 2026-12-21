@@ -5,12 +5,17 @@ import { IPC, type FlightState, type ReplayState, type TelemetryEvent } from '@s
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
 import { LayoutStore } from './layouts/layoutFile'
+import { MapLibrary } from './maps/MapLibrary'
+import { OnlineMap } from './maps/onlineMap'
+import { handleMapRequests, registerMapScheme } from './maps/protocol'
 import { RecordingLibrary } from './replay/library'
 import { ReplayService } from './replay/ReplayService'
 import { SerialService } from './serial/SerialService'
-import { handleTileRequests, registerTileScheme } from './tiles'
 
-registerTileScheme() // must happen before the app is ready
+registerMapScheme() // must happen before the app is ready
+// Draws the map with the processor when graphics acceleration isn't available, as on
+// some old laptops. Chromium calls it unsafe for untrusted pages; this app loads only its own.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 
 let mainWindow: BrowserWindow | null = null
 let flights: FlightService | null = null
@@ -130,6 +135,7 @@ app.whenReady().then(() => {
     state: sendReplayState,
   })
 
+  const maps = new MapLibrary(join(app.getPath('userData'), 'maps'))
   registerIpcHandlers({
     serial: serialService,
     flights: flightService,
@@ -137,10 +143,11 @@ app.whenReady().then(() => {
     // The flight being recorded is left out of the library until it ends.
     library: new RecordingLibrary(dir, () => [flightService.activePath]),
     layouts: new LayoutStore(join(app.getPath('userData'), 'layouts.json')),
+    maps,
     telemetry: send,
     window: () => mainWindow,
   })
-  handleTileRequests(join(app.getPath('userData'), 'tile-cache'))
+  handleMapRequests(maps, new OnlineMap(join(app.getPath('userData'), 'map-cache')))
   createWindow()
 
   app.on('activate', () => {

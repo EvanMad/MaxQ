@@ -41,7 +41,9 @@ src/
     replay/library.ts  lists the recordings in data/ for the Flights page, with a summary of each
     flight/FlightService.ts  the flight being recorded: start, end, resume
     ipc.ts             request handlers for the renderer
-    tiles.ts           tiles:// protocol, offline map tile cache
+    maps/MapLibrary.ts the maps saved for offline use: import, list, delete, read tiles
+    maps/onlineMap.ts  the online map, and the cache of tiles already looked at
+    maps/protocol.ts   map:// protocol: tiles, from saved maps first, then online
     layouts/layoutFile.ts  layouts.json: the user's pages, export and import
   preload/index.ts     exposes the ipc.ts contract as window.api
   renderer/src/
@@ -97,6 +99,30 @@ from before flights existed. The app doesn't open them.
 The sidebar's own pages are kept in `layouts.json` in the user data folder.
 Settings → Pages exports and imports them, and a page's right-click menu exports
 one page. The format is in [docs/layout-format.md](docs/layout-format.md).
+
+## Maps
+
+The map is drawn by [MapLibre](https://maplibre.org) from
+[Protomaps](https://protomaps.com) data, which is OpenStreetMap in a single
+`.pmtiles` file. There is no API key. The "© OpenStreetMap contributors" credit
+is a licence condition, so it must stay visible.
+
+- **Saved maps** are `.pmtiles` files covering an area, imported in Settings →
+  Offline maps and kept in `maps/` in the user data folder. They work with no internet.
+- **Online**, tiles come from one world file and are cached in `map-cache/` as they
+  are looked at. `WORLD_MAP_URL` in `src/main/maps/onlineMap.ts` says where from.
+  **Set it to our own copy before release:** until then the app uses Protomaps' own
+  server, which is for development only.
+
+To make a file for an area, use the
+[pmtiles tool](https://docs.protomaps.com/pmtiles/cli) with a
+[recent build](https://maps.protomaps.com/builds/):
+
+```bash
+pmtiles extract https://build.protomaps.com/YYYYMMDD.pmtiles cape-wrath.pmtiles --bbox=-5.30,58.42,-4.58,58.80
+```
+
+The colours are in `src/renderer/src/lib/mapStyle.ts`.
 
 ## Dev tools
 

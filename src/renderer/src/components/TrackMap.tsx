@@ -1,93 +1,65 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import {
+  GPUInitializationError, Map as MapLibreMap, NavigationControl, Popup, ScaleControl, setWorkerUrl,
+  type GeoJSONSource, type LngLatLike, type MapMouseEvent,
+} from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+// Inlined, because a page opened from disk isn't allowed to fetch a file beside it.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url&inline'
+import { useTheme } from '@/context/ThemeContext'
 import type { ParsedFrame } from '@/state/telemetry'
-import { readSetting } from '@/lib/settings'
-import { hasFix, hasPosition, trackRuns, type PositionedFrame } from '@/lib/track'
+import { BASEMAP, DOT_LAYERS, mapStyle, NO_FEATURES, TRACK_SOURCES } from '@/lib/mapStyle'
+import { hasFix, hasPosition, headFeatures, trackFeatures, type PositionedFrame } from '@/lib/track'
 
-const COLOR = '#60a5fa'
-const ESTIMATED_COLOR = '#f59e0b'
-const INITIAL_VIEW = { center: [51.5, -0.09] as L.LatLngTuple, zoom: 16 }
-/** Served by the main process from its offline tile cache (src/main/tiles.ts). */
-const TILE_URL = 'tiles://tiles/{z}/{x}/{y}.png'
-/** Wording required by CARTO's basemap terms. */
-const ATTRIBUTION = '© OpenStreetMap contributors, © CARTO'
-/** Shown for tiles that are neither cached nor reachable. */
-const BLANK_TILE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+setWorkerUrl(workerUrl)
 
-/** The main process passes the CARTO key on to the tile server. */
-function tileUrl(apiKey: string): string {
-  return apiKey ? `${TILE_URL}?key=${encodeURIComponent(apiKey)}` : TILE_URL
+/** Before there is a position or a saved map to show. */
+const INITIAL_VIEW = { center: [-3.5, 55] as LngLatLike, zoom: 4.5 }
+/** For the first position, close enough to see the roads around it. */
+const TRACK_ZOOM = 13
+/**
+ * Redrawing a whole flight for every packet would be slow, so up to this many
+ * new positions are drawn on their own before joining the rest.
+ */
+const RECENT_MAX = 500
+/** How near a dot the pointer has to be, in pixels. */
+const HOVER_REACH = 4
+
+interface TileId {
+  z: number
+  x: number
+  y: number
 }
 
-function latLng(f: PositionedFrame): L.LatLngTuple {
-  return [f.position.lat, f.position.lng]
+const lngLat = (f: PositionedFrame): [number, number] => [f.position.lng, f.position.lat]
+
+function tooltip(f: PositionedFrame): HTMLElement {
+  const el = document.createElement('div')
+  const time = document.createElement('b')
+  time.textContent = f.timestamp
+  el.append(
+    time,
+    `\n${f.position.lat.toFixed(6)}, ${f.position.lng.toFixed(6)}`,
+    `\nAlt ${f.packet.altitude} m · ${hasFix(f) ? `${f.packet.gpsSats} sats` : 'estimated, no GPS fix'}`,
+  )
+  return el
 }
 
-function tooltipHtml(f: PositionedFrame): string {
-  const p = f.packet
-  return `<div style="font-family:monospace;font-size:11px;line-height:1.5">
-    <b>${f.timestamp}</b><br/>
-    ${f.position.lat.toFixed(6)}, ${f.position.lng.toFixed(6)}<br/>
-    Alt ${p.altitude} m · ${hasFix(f) ? `${p.gpsSats} sats` : 'estimated, no GPS fix'}
-  </div>`
-}
+/** Draws the track. `settled` is the last position in the settled source; returns the new one. */
+function drawTrack(map: MapLibreMap, shown: readonly PositionedFrame[], whole: boolean, settled: PositionedFrame | null): PositionedFrame | null {
+  const source = (id: string) => map.getSource<GeoJSONSource>(id)
+  source(TRACK_SOURCES.head)?.setData(headFeatures(shown))
 
-/** What is drawn, so new positions can be added without redrawing the whole flight. */
-interface Drawn {
-  track: L.LayerGroup
-  /** The newest position's marker and, when that is an estimate, the last real fix's. */
-  head: L.LayerGroup
-  /** The line still being added to. */
-  line: { estimated: boolean; path: L.Polyline } | null
-  last: PositionedFrame | null
-}
-
-function lineStyle(estimated: boolean): L.PolylineOptions {
-  return estimated
-    ? { color: ESTIMATED_COLOR, weight: 1.5, opacity: 0.7, dashArray: '4 5', interactive: false }
-    : { color: COLOR, weight: 2, opacity: 0.5, interactive: false }
-}
-
-/** Real fixes are filled; estimated positions are hollow. */
-function dot(f: PositionedFrame, radius: number): L.CircleMarker {
-  const real = hasFix(f)
-  const color = real ? COLOR : ESTIMATED_COLOR
-  return L.circleMarker(latLng(f), { radius, color, weight: 1.5, opacity: 0.8, fillColor: color, fillOpacity: real ? 0.7 : 0 })
-    .bindTooltip(() => tooltipHtml(f), { sticky: true, opacity: 0.9 })
-}
-
-/** Adds `added` to the end of the track. */
-function extendTrack(d: Drawn, added: readonly PositionedFrame[]): void {
-  for (const run of trackRuns(d.last ? [d.last, ...added] : added)) {
-    if (d.line?.estimated === run.estimated) {
-      d.line.path.setLatLngs([...(d.line.path.getLatLngs() as L.LatLng[]), ...run.frames.slice(1).map(f => L.latLng(latLng(f)))])
-    } else {
-      d.line = { estimated: run.estimated, path: L.polyline(run.frames.map(latLng), lineStyle(run.estimated)).addTo(d.track) }
-    }
+  // Frames are the same objects from one update to the next, until the screens reset.
+  const at = settled ? shown.lastIndexOf(settled) : -1
+  if (at !== -1 && shown.length - 1 - at <= RECENT_MAX) {
+    source(TRACK_SOURCES.recent)?.setData(trackFeatures(shown.slice(at + 1), shown[at]))
+    return settled
   }
-  for (const f of added) dot(f, 2.5).addTo(d.track)
-  d.last = added.at(-1) ?? d.last
-}
-
-function drawHead(d: Drawn, shown: readonly PositionedFrame[]): void {
-  d.head.clearLayers()
-  const latest = shown.at(-1)
-  if (!latest) return
-  const ring = (f: PositionedFrame, color: string) =>
-    L.circleMarker(latLng(f), { radius: 14, color, fill: false, opacity: 0.4, weight: 1.5, interactive: false }).addTo(d.head)
-
-  if (hasFix(latest)) {
-    ring(latest, COLOR)
-  } else {
-    ring(latest, ESTIMATED_COLOR)
-    const fix = shown.findLast(hasFix)
-    if (fix) {
-      ring(fix, COLOR)
-      dot(fix, 6).addTo(d.head)
-    }
-  }
-  dot(latest, 7).addTo(d.head)
+  source(TRACK_SOURCES.settled)?.setData(trackFeatures(shown))
+  // When positions join the settled ones, they stay in `recent` until the next packet, so they never blink out.
+  if (at === -1) source(TRACK_SOURCES.recent)?.setData(NO_FEATURES)
+  return whole ? (shown.at(-1) ?? null) : null
 }
 
 export interface TrackMapHandle {
@@ -100,7 +72,6 @@ export function TrackMap({
   frames,
   limit,
   follow,
-  zoomControl = 'bottomright',
   ref,
 }: {
   frames: readonly ParsedFrame[]
@@ -108,60 +79,133 @@ export function TrackMap({
   limit: number
   /** Pan to each new position. */
   follow: boolean
-  zoomControl?: L.ControlPosition
   ref?: Ref<TrackMapHandle>
 }) {
+  const { theme } = useTheme()
   const containerRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<L.Map | null>(null)
-  const drawnRef = useRef<Drawn | null>(null)
+  const mapRef = useRef<MapLibreMap | null>(null)
+  const settledRef = useRef<PositionedFrame | null>(null)
+  /** The map has been moved to the rocket at least once. */
+  const placedRef = useRef(false)
+  const styledRef = useRef(theme)
+  const [failed, setFailed] = useState(false)
 
   const shown = useMemo(() => {
     const track = frames.filter(hasPosition) // oldest first
     return track.length > limit ? track.slice(-limit) : track
   }, [frames, limit])
   const latest = shown.at(-1) ?? null
+  /** For the map's own events, which outlive a render. */
+  const current = useRef({ shown, limit })
+  current.current = { shown, limit }
 
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const map = L.map(el, { ...INITIAL_VIEW, zoomControl: false, preferCanvas: true })
-    L.tileLayer(tileUrl(readSetting('mapApiKey')), { attribution: ATTRIBUTION, maxZoom: 21, errorTileUrl: BLANK_TILE }).addTo(map)
-    L.control.zoom({ position: zoomControl }).addTo(map)
+    let map: MapLibreMap
+    try {
+      map = new MapLibreMap({ container: el, style: mapStyle(styledRef.current), ...INITIAL_VIEW, maxZoom: 20, attributionControl: { compact: false } })
+    } catch (err) {
+      console.error('map:', err)
+      setFailed(true)
+      return
+    }
     mapRef.current = map
-    drawnRef.current = { track: L.layerGroup().addTo(map), head: L.layerGroup().addTo(map), line: null, last: null }
-    const observer = new ResizeObserver(() => map.invalidateSize())
-    observer.observe(el)
+    placedRef.current = false
+    map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right')
+    map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left')
+
+    /** Tiles that aren't saved and couldn't be fetched, as is normal offline. By `z/x/y`. */
+    const missing = new Map<string, TileId>()
+    map.on('error', e => {
+      const { sourceId, tile } = e as { sourceId?: string; tile?: { tileID: { canonical: TileId } } }
+      if (sourceId === BASEMAP && tile) {
+        const { z, x, y } = tile.tileID.canonical
+        missing.set(`${z}/${x}/${y}`, { z, x, y })
+        return
+      }
+      if (e.error instanceof GPUInitializationError) setFailed(true)
+      console.error('map:', e.error)
+    })
+    // Also after a theme change, which starts the style, and so the track, afresh.
+    map.on('style.load', () => {
+      const { shown, limit } = current.current
+      settledRef.current = drawTrack(map, shown, limit === Infinity, null)
+    })
+
+    const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 10, className: 'track-tooltip' })
+    map.on('mousemove', ({ point }: MapMouseEvent) => {
+      const layers = DOT_LAYERS.filter(id => map.getLayer(id))
+      const [hit] = map.queryRenderedFeatures(
+        [[point.x - HOVER_REACH, point.y - HOVER_REACH], [point.x + HOVER_REACH, point.y + HOVER_REACH]],
+        { layers },
+      )
+      const frame = hit && current.current.shown.findLast(f => f.id === hit.properties.id)
+      if (frame) popup.setLngLat(lngLat(frame)).setDOMContent(tooltip(frame)).addTo(map)
+      else popup.remove()
+    })
+    map.on('mouseout', () => popup.remove())
+
+    // With no position yet, show where the user has saved a map for.
+    let gone = false
+    window.api.maps.list().then(maps => {
+      const bounds = maps.find(m => m.bounds)?.bounds
+      if (bounds && !gone && !placedRef.current) map.fitBounds(bounds, { animate: false, padding: 20 })
+    }, () => {})
+
+    // Back online. The tiles are named because MapLibre 6.23 never finishes retrying failed ones otherwise.
+    const reload = () => {
+      if (map.getSource(BASEMAP)) map.refreshTiles(BASEMAP, [...missing.values()])
+      missing.clear()
+    }
+    window.addEventListener('online', reload)
     return () => {
-      observer.disconnect()
+      gone = true
+      window.removeEventListener('online', reload)
       map.remove()
       mapRef.current = null
-      drawnRef.current = null
+      settledRef.current = null
     }
-  }, [zoomControl])
+  }, [])
 
   useEffect(() => {
-    const d = drawnRef.current
-    if (!d) return
-    // Frames are the same objects from one update to the next, until the screens reset.
-    const at = limit === Infinity && d.last ? shown.lastIndexOf(d.last) : -1
-    if (at === -1) {
-      d.track.clearLayers()
-      d.line = d.last = null
-    }
-    extendTrack(d, shown.slice(at + 1))
-    drawHead(d, shown)
-  }, [shown, limit, zoomControl])
+    if (styledRef.current === theme) return
+    styledRef.current = theme
+    mapRef.current?.setStyle(mapStyle(theme), { diff: false })
+  }, [theme])
 
   useEffect(() => {
-    if (follow && latest && mapRef.current) mapRef.current.panTo(latLng(latest), { animate: true, duration: 0.5 })
+    const map = mapRef.current
+    // Until the style has loaded there is nothing to draw on; `style.load` draws it then.
+    if (map?.getSource(TRACK_SOURCES.head)) settledRef.current = drawTrack(map, shown, limit === Infinity, settledRef.current)
+  }, [shown, limit])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !latest) return
+    const center = lngLat(latest)
+    if (!placedRef.current) {
+      placedRef.current = true
+      map.jumpTo({ center, zoom: TRACK_ZOOM })
+    } else if (follow) {
+      if (map.getBounds().contains(center)) map.easeTo({ center, duration: 500 })
+      else map.jumpTo({ center }) // too far to pan without loading everything on the way
+    }
   }, [follow, latest])
 
   useImperativeHandle(ref, () => ({
     snap() {
-      const map = mapRef.current
-      if (latest && map) map.setView(latLng(latest), map.getZoom(), { animate: true })
+      if (latest) mapRef.current?.easeTo({ center: lngLat(latest), duration: 500 })
     },
   }), [latest])
 
+  if (failed) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-1 p-4 text-center text-sm">
+        <p className="font-medium">The map can’t start</p>
+        <p className="text-muted-foreground">This computer’s graphics aren’t available. Try updating the graphics driver.</p>
+      </div>
+    )
+  }
   return <div ref={containerRef} className="h-full w-full" />
 }

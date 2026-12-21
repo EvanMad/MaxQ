@@ -37,6 +37,12 @@ const api: GseApi = {
     showFolder: () => ipcRenderer.invoke(IPC.libraryShowFolder),
   },
 
+  maps: {
+    list: () => ipcRenderer.invoke(IPC.mapsList),
+    import: () => ipcRenderer.invoke(IPC.mapsImport),
+    remove: file => ipcRenderer.invoke(IPC.mapsRemove, file),
+  },
+
   replay: {
     openFile: () => ipcRenderer.invoke(IPC.replayOpenFile),
     openRecording: file => ipcRenderer.invoke(IPC.replayOpenRecording, file),
