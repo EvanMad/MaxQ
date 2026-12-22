@@ -8,7 +8,7 @@ import type { FlightMeta } from '@shared/ipc'
 import { RPD_APPLICATION_ID, RPD_FORMAT_VERSION, RpdError, RpdWriter, readRpd, readRpdFlight } from './format'
 
 const HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
-const FLIGHT: FlightMeta = { name: 'Test', notes: 'n', startedAt: '2026-06-19T13:22:30.000Z', endedAt: null, devices: [FIRST_DEVICE] }
+const FLIGHT: FlightMeta = { name: 'Test', notes: 'n', startedAt: '2026-06-19T13:22:30.000Z', endedAt: null, location: '', rocket: null, devices: [FIRST_DEVICE] }
 const RAW = `RB${HEX}|Grssi-60/Gsnr7`
 const FLUCTUS: Device = { id: 'f1', name: 'Booster', driver: 'fluctus', settings: { band: '1', channel: '04' } }
 const FLUCTUS_RAW = 'FB3E00070100BEDD01000000000000006C00AA89109CFF00650000000000000000000E53000000|Grssi-65/Gsnr6'
@@ -33,8 +33,8 @@ describe('.rpd format', () => {
     expect(header.toString('ascii')).toBe('RPD ')
   })
 
-  it('round-trips a flight, its devices and their frames', () => {
-    const flight = { ...FLIGHT, devices: [FIRST_DEVICE, FLUCTUS] }
+  it('round-trips a flight, its rocket, devices and their frames', () => {
+    const flight = { ...FLIGHT, location: 'Kirkcudbright', rocket: { id: 'r1', name: 'G2B2' }, devices: [FIRST_DEVICE, FLUCTUS] }
     const w = RpdWriter.create(file(), flight)
     expect(w.insert('reperix', '13:22:33.958', 'packet', RAW)).toEqual({ id: 1, ts: '13:22:33.958', device: 'reperix', raw: RAW })
     w.insert('f1', '13:22:34.100', 'status', 'Gstartok123') // kept in the file, skipped by readers
@@ -87,7 +87,7 @@ describe('.rpd format', () => {
       writeV1('old.rpd', '2026-06-19T13:30:00.000Z')
       const before = readFileSync(file('old.rpd'))
       const { flight, frames } = readRpd(file('old.rpd'))
-      expect(flight.devices).toEqual([FIRST_DEVICE])
+      expect(flight).toMatchObject({ location: '', rocket: null, devices: [FIRST_DEVICE] })
       expect(frames.map(f => [f.id, f.packet.payload, f.packet.values.rssi, f.packet.values.snr])).toEqual([
         [1, HEX, -60, 7],
         [5, HEX.toLowerCase(), null, -3],

@@ -25,7 +25,7 @@ function frames(...rows: [ts: string, altitude: number, gpsLatMicro?: number][])
 
 /** Writes a finished `.rpd` recording holding `rows`. */
 function recording(path: string, name: string, rows: RecordedFrame[], startedAt = '2026-06-19T10:00:00.000Z'): void {
-  const w = RpdWriter.create(path, { name, notes: '', startedAt, endedAt: null, devices: [FIRST_DEVICE] })
+  const w = RpdWriter.create(path, { name, notes: '', startedAt, endedAt: null, location: '', rocket: null, devices: [FIRST_DEVICE] })
   for (const r of rows) w.insert(r.device, r.ts, 'packet', r.raw)
   w.finish(startedAt)
 }
