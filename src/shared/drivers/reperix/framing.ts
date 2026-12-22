@@ -1,4 +1,5 @@
 import type { StreamEvent, StreamSplitter } from '../driver'
+import { parseSignal } from '../signal'
 import { PAYLOAD_MIN_BYTES } from './packet'
 
 /**
@@ -14,7 +15,6 @@ import { PAYLOAD_MIN_BYTES } from './packet'
  */
 
 const MARKER = 'RB'
-const META_RE = /Grssi(-?\d+)\/Gsnr(-?\d+)/
 /** A frame with complete metadata: the character after the SNR shows its digits have all arrived. */
 const COMPLETE_FRAME_RE = /^RB[^|]*\|[^|]*?Grssi-?\d+\/Gsnr-?\d+(?=\D)/
 /** A status token, emitted only once something ends it, so it is never cut short. */
@@ -90,11 +90,9 @@ function parseFrame(chunk: string): StreamEvent | null {
   if (hex.length % 2 === 1) hex = hex.slice(0, -1)
   if (hex.length < PAYLOAD_MIN_BYTES * 2) return null
 
-  const meta = META_RE.exec(chunk.slice(bar + 1))
   return {
     kind: 'frame',
     hex,
-    rssi: meta ? parseInt(meta[1], 10) : null,
-    snr: meta ? parseInt(meta[2], 10) : null,
+    ...parseSignal(chunk.slice(bar + 1)),
   }
 }

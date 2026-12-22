@@ -21,6 +21,7 @@ export function latestValue(s: Series, frames: readonly ParsedFrame[]): number |
 }
 
 export function formatValue(s: Series, v: number | null | undefined): string {
+  if (s.states && v != null) return s.states[v] ?? `Unknown (${v})`
   return v == null || !Number.isFinite(v)
     ? '—'
     : v.toLocaleString(undefined, { minimumFractionDigits: s.digits, maximumFractionDigits: s.digits })
