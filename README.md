@@ -58,11 +58,14 @@ src/
     state/rockets.ts   the rockets, which is selected, and their links, as the main process reports them
     state/replay.ts    replay progress, as the main process reports it
     state/flight.ts    the active flight, as the main process reports it
-    routes.ts          the fixed pages: Flights, Rockets, Maps, Debug, Settings
+    state/currentRocket.ts  the rocket that is open, and its devices' data
+    routes.ts          the fixed pages: Flights, Maps, Debug, Settings
     lib/settings.ts    persisted settings
-    pages/dashboard/   user pages: panels on a grid, saved to layouts.json
-    pages/             the fixed pages
-    components/        shell (Sidebar, StatusBar), ui/, charts/
+    pages/dashboard/   each rocket's views: panels on a grid, saved to layouts.json
+      panelDevice.ts   which device's data a panel shows
+      panels/          the kinds of panel, and what each needs a device to send
+    pages/             the home page, the fixed pages, and a rocket's setup
+    components/        shell (Sidebar, RocketSidebar, StatusBar), ui/, charts/
 ```
 
 The app is always in one of three modes, shown in the status bar:
@@ -89,6 +92,8 @@ for replays.
 - **New flight computer:** write its driver in a folder under `src/shared/drivers/`
   and list it in `drivers/index.ts`. Use a standard channel only for a value that
   really means the same thing.
+- **New panel:** add a kind to `PANEL_TYPES` in `pages/dashboard/panels/index.tsx`.
+  `supports` says which flight computers can fill it.
 - **New page:** create it under `src/renderer/src/pages/` and add it to `ROUTES`
   in `src/renderer/src/routes.ts`.
 - **New main-process call:** add the channel and its type to `src/shared/ipc.ts`,
@@ -97,7 +102,8 @@ for replays.
 
 ## Rockets
 
-A rocket is set up once, on the Rockets page: its flight computers, each with a name
+The sidebar lists the rockets. The one open has a second sidebar with its views and its Setup.
+A rocket is set up once: its flight computers, each with a name
 and its own radio. A flight is of one rocket, and its recording keeps the rocket's
 name. They are saved in `rockets.json` in the user data folder. A radio with a USB
 serial number is found again if its port changes.
@@ -116,11 +122,16 @@ them, and exports any of them to CSV for analysis.
 The other files in `data/` (`reperix_packets.db`, `packets.db`, the CSVs) are
 from before flights existed. The app doesn't open them.
 
-## Pages
+## Views
 
-The sidebar's own pages are kept in `layouts.json` in the user data folder.
-Settings → Pages exports and imports them, and a page's right-click menu exports
-one page. The format is in [docs/layout-format.md](docs/layout-format.md).
+A rocket's views, `Dashboard` in the code, are listed in its sidebar. A new rocket gets starter
+views for what its flight computers send. Starting a flight or opening a replay opens its rocket,
+and others can be opened meanwhile. A rocket replayed that isn't set up here is listed until the
+replay is closed, with starter views, unless *Add rocket* keeps it. Panels refer to the rocket's devices, so the same view
+works for all its flights.
+
+They are kept in `layouts.json` in the user data folder. A rocket's Setup exports and
+imports them, and a view's right-click menu exports it. The format is in [docs/layout-format.md](docs/layout-format.md).
 
 ## Maps
 

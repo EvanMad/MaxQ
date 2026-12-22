@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import { useFreshness } from '@/state/freshness'
 import { formatLength } from '@/state/replay'
 import { cn } from '@/lib/utils'
@@ -25,6 +26,9 @@ export function PanelWarning({ children, severe = false }: { children: React.Rea
   )
 }
 
+/** The device a panel shows, when the flight has several and so it needs saying. */
+export const PanelDevice = createContext<string | null>(null)
+
 /** A titled card that fills its cell on a page grid. When packets stop arriving it shows its age and dims. */
 export function Panel({
   title,
@@ -45,6 +49,7 @@ export function Panel({
   children: React.ReactNode
 }) {
   const { level, ageMs } = useFreshness()
+  const device = useContext(PanelDevice)
   const stale = level !== 'live'
   return (
     <div
@@ -55,7 +60,8 @@ export function Panel({
       )}
     >
       <div className="mb-2 flex min-w-0 items-center gap-2">
-        <SectionLabel className="truncate">{title}</SectionLabel>
+        <SectionLabel className="shrink-0">{title}</SectionLabel>
+        {device && <span className="truncate text-[10px] text-muted-foreground">{device}</span>}
         {stale && ageMs !== null && <PanelWarning severe={level === 'lost'}>{formatLength(ageMs)} old</PanelWarning>}
         {warning}
         {aside && (

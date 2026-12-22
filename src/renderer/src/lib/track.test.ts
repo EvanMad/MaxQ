@@ -32,6 +32,10 @@ describe('trackFeatures', () => {
       ['Point', 3, true],
     ])
   })
+  it("carries a device's colour, for telling tracks apart", () => {
+    const { features } = trackFeatures([real(1), estimated(2)], undefined, '#db2777')
+    expect(features.map(f => [f.properties?.color, f.properties?.estimated])).toEqual([['#db2777', true], ['#db2777', false], ['#db2777', true]])
+  })
   it('joins on to the position before without drawing its dot again', () => {
     expect(kinds(trackFeatures([real(3)], real(2)))).toEqual([['LineString', null, false], ['Point', 3, false]])
   })

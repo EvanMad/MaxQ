@@ -12,10 +12,11 @@ startTelemetry()
 startReplayState()
 startFlightState()
 startMapDownloadState()
-startRockets()
-
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+// Waited for, so the app doesn't open as if there were none.
+void startRockets().finally(() =>
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  ),
 )

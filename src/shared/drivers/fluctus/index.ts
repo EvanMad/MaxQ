@@ -23,7 +23,7 @@ export function fluctusPosition(p: Pick<Packet, 'gpsLat' | 'gpsLng' | 'gpsState'
 }
 
 const own = (key: string, channel: Omit<Channel, 'key'>): Channel => ({ key: `fluctus.${key}`, ...channel })
-const pyro = (letter: string) => own(`pyro${letter}`, { label: `Pyro ${letter}`, unit: '', digits: 0, color: '#f87171', states: PYRO_STATES })
+const pyro = (letter: string) => own(`pyro${letter}`, { label: `Pyro ${letter}`, unit: '', digits: 0, color: '#f87171', states: PYRO_STATES, group: 'pyro' })
 const input = (n: number) => own(`input${n}`, { label: `User input ${n}`, unit: 'V', digits: 2, color: '#22d3ee' })
 const volts = (mV: number | null) => (mV === null ? null : mV / 1000)
 

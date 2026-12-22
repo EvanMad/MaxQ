@@ -33,7 +33,7 @@ interface TileId {
 
 const lngLat = (f: PositionedFrame): [number, number] => [f.position.lng, f.position.lat]
 
-function tooltip(f: PositionedFrame): HTMLElement {
+function tooltip(f: PositionedFrame, name?: string): HTMLElement {
   const el = document.createElement('div')
   const { altitude, sats } = f.values
   const notes = [
@@ -41,7 +41,7 @@ function tooltip(f: PositionedFrame): HTMLElement {
     !hasFix(f) ? 'estimated, no GPS fix' : sats != null ? `${sats} sats` : 'GPS fix',
   ].filter(Boolean)
   const time = document.createElement('b')
-  time.textContent = f.timestamp
+  time.textContent = name ? `${name} · ${f.timestamp}` : f.timestamp
   el.append(
     time,
     `\n${f.position.lat.toFixed(6)}, ${f.position.lng.toFixed(6)}`,
@@ -50,21 +50,46 @@ function tooltip(f: PositionedFrame): HTMLElement {
   return el
 }
 
-/** Draws the track. `settled` is the last position in the settled source; returns the new one. */
-function drawTrack(map: MapLibreMap, shown: readonly PositionedFrame[], whole: boolean, settled: PositionedFrame | null): PositionedFrame | null {
+/** One device's track. */
+export interface Track {
+  /** Shown when pointed at; only needed to tell several apart. */
+  name?: string
+  /** Left out for one track, whose colours show real and estimated positions. */
+  color?: string
+  frames: readonly ParsedFrame[]
+}
+
+type Shown = Omit<Track, 'frames'> & { positions: readonly PositionedFrame[] }
+/** For each track, its last position in the settled source; null if it had none. */
+type Settled = readonly (PositionedFrame | null)[]
+
+const collect = (parts: GeoJSON.FeatureCollection[]): GeoJSON.FeatureCollection => ({
+  type: 'FeatureCollection',
+  features: parts.flatMap(p => p.features),
+})
+
+/** Draws the tracks. `settled` is what is in the settled source, if it can be added to; returns the same for next time. */
+function drawTracks(map: MapLibreMap, tracks: readonly Shown[], whole: boolean, settled: Settled | null): Settled | null {
   const source = (id: string) => map.getSource<GeoJSONSource>(id)
-  source(TRACK_SOURCES.head)?.setData(headFeatures(shown))
+  source(TRACK_SOURCES.head)?.setData(collect(tracks.map(t => headFeatures(t.positions, t.color))))
 
   // Frames are the same objects from one update to the next, until the screens reset.
-  const at = settled ? shown.lastIndexOf(settled) : -1
-  if (at !== -1 && shown.length - 1 - at <= RECENT_MAX) {
-    source(TRACK_SOURCES.recent)?.setData(trackFeatures(shown.slice(at + 1), shown[at]))
+  const at = tracks.map(({ positions }, i) => {
+    const last = settled?.[i]
+    return last ? positions.lastIndexOf(last) : last === null && positions.length === 0 ? 0 : -1
+  })
+  const added = tracks.reduce((n, t, i) => n + Math.max(0, t.positions.length - 1 - at[i]), 0)
+  const canAdd = settled?.length === tracks.length && !at.includes(-1)
+  if (canAdd && added <= RECENT_MAX) {
+    source(TRACK_SOURCES.recent)?.setData(
+      collect(tracks.map((t, i) => trackFeatures(t.positions.slice(at[i] + 1), t.positions[at[i]], t.color))),
+    )
     return settled
   }
-  source(TRACK_SOURCES.settled)?.setData(trackFeatures(shown))
+  source(TRACK_SOURCES.settled)?.setData(collect(tracks.map(t => trackFeatures(t.positions, undefined, t.color))))
   // When positions join the settled ones, they stay in `recent` until the next packet, so they never blink out.
-  if (at === -1) source(TRACK_SOURCES.recent)?.setData(NO_FEATURES)
-  return whole ? (shown.at(-1) ?? null) : null
+  if (!canAdd) source(TRACK_SOURCES.recent)?.setData(NO_FEATURES)
+  return whole ? tracks.map(t => t.positions.at(-1) ?? null) : null
 }
 
 export interface TrackMapHandle {
@@ -72,34 +97,41 @@ export interface TrackMapHandle {
   snap(): void
 }
 
-/** A map of the rocket's track. Fills its container and follows its size. */
+/** A map of the rocket's track, as each device reports it. Fills its container and follows its size. */
 export function TrackMap({
-  frames,
+  tracks,
+  lead = 0,
   limit,
   follow,
   ref,
 }: {
-  frames: readonly ParsedFrame[]
-  /** How many of the newest positions to draw; Infinity for all of them. */
+  tracks: readonly Track[]
+  /** Which track to centre on. */
+  lead?: number
+  /** How many of the newest positions to draw of each; Infinity for all of them. */
   limit: number
-  /** Pan to each new position. */
+  /** Pan to each new position of the lead track. */
   follow: boolean
   ref?: Ref<TrackMapHandle>
 }) {
   const { theme } = useTheme()
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
-  const settledRef = useRef<PositionedFrame | null>(null)
+  const settledRef = useRef<Settled | null>(null)
   /** The map has been moved to the rocket at least once. */
   const placedRef = useRef(false)
   const styledRef = useRef(theme)
   const [failed, setFailed] = useState(false)
 
-  const shown = useMemo(() => {
-    const track = frames.filter(hasPosition) // oldest first
-    return track.length > limit ? track.slice(-limit) : track
-  }, [frames, limit])
-  const latest = shown.at(-1) ?? null
+  const shown = useMemo(
+    () =>
+      tracks.map(({ frames, ...track }): Shown => {
+        const positions = frames.filter(hasPosition) // oldest first
+        return { ...track, positions: positions.length > limit ? positions.slice(-limit) : positions }
+      }),
+    [tracks, limit],
+  )
+  const latest = shown[lead]?.positions.at(-1) ?? null
   /** For the map's own events, which outlive a render. */
   const current = useRef({ shown, limit })
   current.current = { shown, limit }
@@ -135,7 +167,7 @@ export function TrackMap({
     // Also after a theme change, which starts the style, and so the track, afresh.
     map.on('style.load', () => {
       const { shown, limit } = current.current
-      settledRef.current = drawTrack(map, shown, limit === Infinity, null)
+      settledRef.current = drawTracks(map, shown, limit === Infinity, null)
     })
 
     const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 10, className: 'track-tooltip' })
@@ -145,8 +177,11 @@ export function TrackMap({
         [[point.x - HOVER_REACH, point.y - HOVER_REACH], [point.x + HOVER_REACH, point.y + HOVER_REACH]],
         { layers },
       )
-      const frame = hit && current.current.shown.findLast(f => f.id === hit.properties.id)
-      if (frame) popup.setLngLat(lngLat(frame)).setDOMContent(tooltip(frame)).addTo(map)
+      const pointed = hit && current.current.shown.flatMap(({ name, positions }) => {
+        const frame = positions.findLast(f => f.id === hit.properties.id)
+        return frame ? [{ name, frame }] : []
+      })[0]
+      if (pointed) popup.setLngLat(lngLat(pointed.frame)).setDOMContent(tooltip(pointed.frame, pointed.name)).addTo(map)
       else popup.remove()
     })
     map.on('mouseout', () => popup.remove())
@@ -182,7 +217,7 @@ export function TrackMap({
   useEffect(() => {
     const map = mapRef.current
     // Until the style has loaded there is nothing to draw on; `style.load` draws it then.
-    if (map?.getSource(TRACK_SOURCES.head)) settledRef.current = drawTrack(map, shown, limit === Infinity, settledRef.current)
+    if (map?.getSource(TRACK_SOURCES.head)) settledRef.current = drawTracks(map, shown, limit === Infinity, settledRef.current)
   }, [shown, limit])
 
   useEffect(() => {

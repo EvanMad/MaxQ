@@ -7,6 +7,9 @@ const SETTINGS = {
   baudRate:   { key: 'baud-rate',   fallback: 115200 },
   /** The id of the rocket selected. */
   rocket: { key: 'rocket', fallback: '' },
+  /** The sidebar of the rocket open: its width in pixels, and whether only its icons are shown. */
+  viewsWidth:     { key: 'views-width',     fallback: 160 },
+  viewsCollapsed: { key: 'views-collapsed', fallback: false as boolean },
   /** The order of the fixed pages at the bottom of the sidebar, by route id. */
   sidebarOrder: { key: 'sidebar-order', fallback: [] as string[] },
 }

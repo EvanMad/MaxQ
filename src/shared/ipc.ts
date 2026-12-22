@@ -4,7 +4,7 @@
  * them; all three compile against these types.
  */
 
-import type { Device, Link, PortInfo, Rocket, RocketRef } from './device'
+import type { Device, FlightSource, Link, PortInfo, Rocket, RocketRef } from './device'
 import type { Bounds, MapArea } from './mapArea'
 
 export const IPC = {
@@ -130,9 +130,8 @@ export type TelemetryEvent =
    * Replace every frame on screen: with `frames` (oldest first), as when a
    * flight starts or a replay loads or seeks; or, when `frames` is null, with
    * the active flight's recent frames (none if no flight), as when a replay closes.
-   * `devices` are those that sent them.
    */
-  | { type: 'reset'; devices: readonly Device[]; frames: FrameRow[] }
+  | { type: 'reset'; source: FlightSource; frames: FrameRow[] }
   | { type: 'reset'; frames: null }
   /** The flight's devices changed: one joined it, or was renamed. */
   | { type: 'devices'; devices: readonly Device[] }
@@ -271,7 +270,7 @@ export interface GseApi {
 
   onTelemetry(callback: (event: TelemetryEvent) => void): () => void
   /** The active flight's most recent frames, up to `limit` from each device, newest first; none without a flight. */
-  getFrames(limit: number): Promise<{ devices: readonly Device[]; frames: FrameRow[] }>
+  getFrames(limit: number): Promise<{ source: FlightSource | null; frames: FrameRow[] }>
 
   flight: {
     /** Creates a flight's recording, and connects its devices. */

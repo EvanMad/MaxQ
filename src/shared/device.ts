@@ -48,11 +48,18 @@ export const FIRST_ROCKET: Rocket = {
   devices: [{ ...FIRST_DEVICE, port: '', usb: null, baud: DEFAULT_BAUD }],
 }
 
+/** What a flight says it is of. */
+export interface FlightSource {
+  /** Null in recordings from before there were rockets. */
+  rocket: RocketRef | null
+  devices: readonly Device[]
+}
+
 /**
  * The rocket a flight was of, if it is set up here. A recording from before there
  * were rockets is taken as from the one with its device.
  */
-export function rocketOf(flight: { rocket: RocketRef | null; devices: readonly Device[] }, rockets: readonly Rocket[]): Rocket | null {
+export function rocketOf(flight: FlightSource, rockets: readonly Rocket[]): Rocket | null {
   const { rocket, devices } = flight
   return rockets.find(r => (rocket ? r.id === rocket.id : devices.every(d => r.devices.some(o => o.id === d.id)))) ?? null
 }

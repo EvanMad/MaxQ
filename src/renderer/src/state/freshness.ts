@@ -24,6 +24,8 @@ export const NO_PACKETS: Freshness = { level: 'live', ageMs: null, since: () => 
 
 /** For the panels on a page, so they share one clock. */
 export const FreshnessContext = createContext(NO_PACKETS)
+/** Every device's, by its id, for panels that show several. */
+export const FreshnessByDevice = createContext<ReadonlyMap<string, Freshness>>(new Map())
 export const useFreshness = () => useContext(FreshnessContext)
 
 export function liveFreshness({ driver, frames, lastReceived }: DeviceData, now: number): Freshness {

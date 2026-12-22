@@ -1,11 +1,11 @@
-import type { Channel } from '@shared/drivers'
-import { reperix } from '@shared/drivers/reperix'
+import { DRIVERS, type Channel } from '@shared/drivers'
 import type { ParsedFrame } from '@/state/telemetry'
 
 /** A channel, as a panel shows or plots it. */
 export type Series = Channel
 
-export const SERIES = reperix.channels
+/** Every channel of every driver. One key always means the same thing. */
+export const SERIES: readonly Series[] = [...new Map(DRIVERS.flatMap(d => d.channels.map(c => [c.key, c] as const))).values()]
 
 export function seriesByKey(key: string): Series {
   return SERIES.find(s => s.key === key) ?? SERIES[0]
@@ -66,4 +66,21 @@ export function recent(frames: readonly ParsedFrame[], seconds: number): { frame
   let i = times.length - 1
   while (i > 0 && times[i - 1] >= from) i--
   return { frames: frames.slice(i), times: times.slice(i) }
+}
+
+/** As `recent`, for several devices' frames on one clock: within `seconds` of the newest from any of them. */
+export function recentTogether(
+  lists: readonly (readonly ParsedFrame[])[],
+  seconds: number,
+): { frames: readonly ParsedFrame[]; times: number[] }[] {
+  const all = lists.flatMap((frames, list) => frames.map(frame => ({ frame, list }))).sort((a, b) => a.frame.id - b.frame.id)
+  const { frames, times } = recent(all.map(f => f.frame), seconds)
+  const out = lists.map(() => ({ frames: [] as ParsedFrame[], times: [] as number[] }))
+  const skipped = all.length - frames.length
+  frames.forEach((frame, i) => {
+    const mine = out[all[skipped + i].list]
+    mine.frames.push(frame)
+    mine.times.push(times[i])
+  })
+  return out
 }

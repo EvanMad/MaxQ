@@ -1,19 +1,17 @@
 import type { ComponentType } from 'react'
-import { HardDriveDownload, History, Rocket, ScrollText, Settings, type LucideIcon } from 'lucide-react'
+import { HardDriveDownload, History, ScrollText, Settings, type LucideIcon } from 'lucide-react'
 import FlightsPage from '@/pages/FlightsPage'
-import RocketsPage from '@/pages/RocketsPage'
 import DebugPage from '@/pages/DebugPage'
 import MapsPage from '@/pages/MapsPage'
 import SettingsPage from '@/pages/SettingsPage'
 
 /**
  * The app's fixed pages, grouped at the bottom of the sidebar in this order
- * until the user drags them into another. The user's own pages
- * (pages/dashboard) are listed at the top.
+ * until the user drags them into another. The rockets are listed above them,
+ * and each has its own pages: its views (pages/dashboard) and its setup.
  */
 export const ROUTES = [
   { id: 'flights',  label: 'Flights',  icon: History,    page: FlightsPage },
-  { id: 'rockets',  label: 'Rockets',  icon: Rocket,     page: RocketsPage },
   { id: 'maps',     label: 'Maps',     icon: HardDriveDownload, page: MapsPage },
   { id: 'debug',    label: 'Debug',    icon: ScrollText, page: DebugPage },
   { id: 'settings', label: 'Settings', icon: Settings,   page: SettingsPage },
@@ -26,7 +24,12 @@ export const ROUTES = [
 
 export type Route = (typeof ROUTES)[number]
 
-/** A fixed page's id, or a user page's id. */
+/** The page the app opens on. */
+export const HOME = 'home'
+/** The page a rocket is set up on. */
+export const SETUP = 'setup'
+
+/** `HOME`, a fixed page's id or, for the rocket open, a view's id or `SETUP`. */
 export type PageId = string
 
 export function fixedRoute(id: PageId): Route | undefined {

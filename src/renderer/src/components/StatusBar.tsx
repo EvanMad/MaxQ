@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react'
 import { History, Pause, Play, Square, X } from 'lucide-react'
 import type { Device } from '@shared/device'
 import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
-import { Combobox } from '@/components/ui/Combobox'
 import { EndFlightDialog } from '@/components/FlightDialogs'
 import type { FlightInfo } from '@shared/ipc'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
 import { NO_PACKETS, useFreshnessClock, worstLevel, type Freshness } from '@/state/freshness'
 import { formatDuration, useReplay } from '@/state/replay'
-import { selectRocket, useRockets, useSelectedRocket } from '@/state/rockets'
+import { useSelectedRocket } from '@/state/rockets'
 import { useTelemetry } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
@@ -58,24 +57,12 @@ export default function StatusBar() {
 }
 
 function IdleStatus() {
-  const rockets = useRockets()
   const rocket = useSelectedRocket()
   return (
     <>
       <span className="h-2 w-2 rounded-full bg-muted-foreground/30" />
       <span className="text-xs text-muted-foreground">No active flight</span>
       <div className="flex-1" />
-      {rockets.length > 1 ? (
-        <Combobox
-          className="w-44 [&_input]:py-1 [&_input]:text-xs"
-          label="Rocket"
-          value={rocket!.id}
-          options={rockets.map(r => ({ value: r.id, label: r.name }))}
-          onChange={selectRocket}
-        />
-      ) : (
-        <span className="max-w-[16rem] truncate text-xs text-muted-foreground">{rocket?.name}</span>
-      )}
       <button
         onClick={openStartFlightDialog}
         disabled={!rocket}

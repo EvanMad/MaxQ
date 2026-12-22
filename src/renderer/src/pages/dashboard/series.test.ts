@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ParsedFrame } from '@/state/telemetry'
-import { SERIES, formatValue, frameTimes, latestValue, recent, seriesByKey, valueOf } from './series'
+import { SERIES, formatValue, frameTimes, latestValue, recent, recentTogether, seriesByKey, valueOf } from './series'
 
 const frame = (id: number, timestamp: string): ParsedFrame =>
   ({ id, timestamp, values: { rssi: -90, snr: null } }) as unknown as ParsedFrame
@@ -23,6 +23,17 @@ describe('recent', () => {
   it('keeps everything for a window of 0', () => {
     expect(recent(frames, 0).frames).toHaveLength(4)
     expect(recent([], 60)).toEqual({ frames: [], times: [] })
+  })
+})
+
+describe('recentTogether', () => {
+  it('puts devices on one clock, within the window of the newest from any, across midnight', () => {
+    const a = [frame(1, '23:59:00.000'), frame(3, '23:59:50.000')]
+    const b = [frame(2, '23:59:30.000'), frame(4, '00:00:10.000')]
+    const [x, y] = recentTogether([a, b], 40)
+    expect(x).toEqual({ frames: [a[1]], times: [86390] })
+    expect(y).toEqual({ frames: b.slice(0), times: [86370, 86410] })
+    expect(recentTogether([a, []], 0).map(d => d.frames.length)).toEqual([2, 0])
   })
 })
 
