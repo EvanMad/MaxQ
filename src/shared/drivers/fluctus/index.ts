@@ -1,7 +1,8 @@
 import { standard, type Channel } from '../channels'
 import type { Driver, Position, Telemetry } from '../driver'
-import { LineSplitter } from './framing'
-import { PAYLOAD_MIN_BYTES, PYRO_STATES, decodePayload, details, flightStage, type Packet } from './packet'
+import { hexToBytes } from '../../hex'
+import { LineSplitter, parsePacket } from './framing'
+import { PYRO_STATES, decodePayload, details, flightStage, type Packet } from './packet'
 
 /**
  * Silicdyne's Fluctus, through its Steady ground station. Receive only: the
@@ -26,7 +27,11 @@ const pyro = (letter: string) => own(`pyro${letter}`, { label: `Pyro ${letter}`,
 const input = (n: number) => own(`input${n}`, { label: `User input ${n}`, unit: 'V', digits: 2, color: '#22d3ee' })
 const volts = (mV: number | null) => (mV === null ? null : mV / 1000)
 
-function toTelemetry(p: Packet): Telemetry {
+function read(raw: string): Telemetry | null {
+  const message = parsePacket(raw)
+  if (!message) return null
+  const { hex, rssi, snr } = message
+  const p = decodePayload(hexToBytes(hex))
   return {
     values: {
       altitude: p.altitude,
@@ -36,6 +41,8 @@ function toTelemetry(p: Packet): Telemetry {
       maxAltitude: p.maxAltitude,
       maxVerticalSpeed: p.maxSpeedVert,
       maxAccel: p.maxAccel,
+      rssi,
+      snr,
       'fluctus.angle': p.angle,
       'fluctus.flightTime': p.flightTime,
       'fluctus.pyroA': p.pyroA,
@@ -50,6 +57,7 @@ function toTelemetry(p: Packet): Telemetry {
     gpsState: String(p.gpsState),
     unitId: String(p.uid),
     fields: { ...p },
+    payload: hex,
   }
 }
 
@@ -90,8 +98,7 @@ export const fluctus: Driver = {
   ],
   startCommand: ({ band, channel }) => `start${band}${channel}Fluctus\n`,
   createSplitter: () => new LineSplitter(),
-  minPayloadBytes: PAYLOAD_MIN_BYTES,
-  decode: payload => toTelemetry(decodePayload(payload)),
+  read,
   details: ({ fields }) => details(fields as unknown as Packet),
   csvFields: [
     'uid', 'fw', 'rx', 'timeMPU', 'status', 'altitude', 'speedVert', 'accel', 'angle', 'battVoltage', 'flightTime',

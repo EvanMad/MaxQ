@@ -1,9 +1,7 @@
 import { readdir, stat } from 'fs/promises'
 import { extname, join, resolve } from 'path'
-import { DEFAULT_DRIVER } from '@shared/drivers'
-import { hexToBytes } from '@shared/hex'
-import { RECORDING_EXTENSION, type FrameRow, type RecordingInfo, type RecordingSummary } from '@shared/ipc'
-import { readRpd } from '../rpd/format'
+import { RECORDING_EXTENSION, type RecordingInfo, type RecordingSummary } from '@shared/ipc'
+import { readRpd, type RecordedFrame } from '../rpd/format'
 import { SESSION_GAP_MS, playbackOffsets, timeOfDayMs } from './timeline'
 
 /** True for a plain file name (no folders) ending in `.rpd`. */
@@ -12,7 +10,7 @@ export function isRecordingName(name: string): boolean {
 }
 
 /** Facts about a recording for the library list. Pure, so it can be tested. */
-export function summarize(frames: readonly FrameRow[], offsets: readonly number[]): RecordingSummary {
+export function summarize(frames: readonly Pick<RecordedFrame, 'ts' | 'packet'>[], offsets: readonly number[]): RecordingSummary {
   let sessions = frames.length > 0 ? 1 : 0
   let prev: number | null = null
   let peakAltitude: number | null = null
@@ -24,7 +22,7 @@ export function summarize(frames: readonly FrameRow[], offsets: readonly number[
       if (prev !== null && (t < prev || t - prev > SESSION_GAP_MS)) sessions++
       prev = t
     }
-    const { values, position } = DEFAULT_DRIVER.decode(hexToBytes(f.raw_hex))
+    const { values, position } = f.packet
     const altitude = values.altitude ?? null
     if (altitude !== null && (peakAltitude === null || altitude > peakAltitude)) peakAltitude = altitude
     if (position) gpsFrames++

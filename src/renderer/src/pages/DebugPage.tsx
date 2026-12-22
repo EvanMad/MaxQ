@@ -120,7 +120,7 @@ function PacketDetail({ frame }: { frame: ParsedFrame }) {
       <div>
         <p className="mb-1.5 text-xs font-medium uppercase tracking-widest text-muted-foreground">Raw Hex</p>
         <p className="break-all rounded-md bg-muted/50 p-3 font-mono text-[11px] leading-relaxed">
-          {frame.rawHex.match(/.{1,2}/g)?.join(' ')}
+          {frame.payload.match(/.{1,2}/g)?.join(' ')}
         </p>
       </div>
     </div>

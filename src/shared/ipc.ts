@@ -4,6 +4,7 @@
  * them; all three compile against these types.
  */
 
+import type { Device, RocketRef } from './device'
 import type { Bounds, MapArea } from './mapArea'
 
 export const IPC = {
@@ -57,14 +58,15 @@ export const IPC = {
  */
 export const FRAME_HISTORY_LIMIT = 50_000
 
-/** One received frame, as stored in the `frames` table. */
+/** One packet, as received and recorded. Its device's driver reads it. */
 export interface FrameRow {
   id: number
+  /** The id of the device that sent it. */
+  device: string
   /** Receive time, UTC, `HH:MM:SS.mmm`. */
   ts: string
-  raw_hex: string
-  rssi: number | null
-  snr: number | null
+  /** The message, one character per byte. */
+  raw: string
 }
 
 /**
@@ -78,6 +80,12 @@ export interface FlightMeta {
   startedAt: string
   /** ISO 8601, UTC; null while recording, or if the app stopped without ending it. */
   endedAt: string | null
+  /** Where it was launched; empty if not given. */
+  location: string
+  /** Null in recordings from before the app had rockets. */
+  rocket: RocketRef | null
+  /** The flight computers it records. */
+  devices: readonly Device[]
 }
 
 export interface FlightInfo extends FlightMeta {
@@ -110,8 +118,10 @@ export type TelemetryEvent =
    * Replace every frame on screen: with `frames` (oldest first), as when a
    * flight starts or a replay loads or seeks; or, when `frames` is null, with
    * the active flight's recent frames (none if no flight), as when a replay closes.
+   * `devices` are those that sent them.
    */
-  | { type: 'reset'; frames: FrameRow[] | null }
+  | { type: 'reset'; devices: readonly Device[]; frames: FrameRow[] }
+  | { type: 'reset'; frames: null }
   /** A ground-station status token, such as `GstartOk262`. */
   | { type: 'status'; token: string }
   | { type: 'error'; message: string }
@@ -233,7 +243,7 @@ export interface GseApi {
   disconnect(): Promise<void>
   onTelemetry(callback: (event: TelemetryEvent) => void): () => void
   /** The active flight's most recent `limit` frames, newest first; none without a flight. */
-  getFrames(limit: number): Promise<FrameRow[]>
+  getFrames(limit: number): Promise<{ devices: readonly Device[]; frames: FrameRow[] }>
 
   flight: {
     /** Creates a flight's database and starts recording into it. */
@@ -250,7 +260,7 @@ export interface GseApi {
   library: {
     /** Every `.rpd` file in the folder, with a summary of each. */
     list(): Promise<RecordingLibraryListing>
-    /** Asks where to save, then writes the recording's decoded frames as CSV. */
+    /** Asks where to save, then writes the recording's decoded frames as CSV: a file for each device. */
     exportCsv(file: string): Promise<CsvExportResult>
     /** Opens the folder in Finder / Explorer. */
     showFolder(): Promise<void>

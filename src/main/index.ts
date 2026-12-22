@@ -1,7 +1,8 @@
 import { app, dialog, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
-import { DEFAULT_DRIVER } from '@shared/drivers'
+import { FIRST_DEVICE } from '@shared/device'
+import { driverById } from '@shared/drivers'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
@@ -120,16 +121,16 @@ app.whenReady().then(() => {
   const flightService = new FlightService({ dir, onChange: sendFlightState })
   flights = flightService
 
-  const serialService = new SerialService(DEFAULT_DRIVER, {
-    onFrame(hex, rssi, snr) {
+  const serialService = new SerialService(driverById(FIRST_DEVICE.driver)!, {
+    onMessage(event) {
       try {
-        const frame = flightService.record(receiveTimestamp(), hex, rssi, snr)
+        const frame = flightService.record(FIRST_DEVICE.id, receiveTimestamp(), event)
         if (frame) send({ type: 'frame', frame })
       } catch (err) {
         send({ type: 'error', message: `Could not save frame: ${(err as Error).message}` })
       }
+      if (event.kind === 'status') send({ type: 'status', token: event.token })
     },
-    onStatus: token => send({ type: 'status', token }),
     onError: message => send({ type: 'error', message }),
     onUnexpectedClose: () => send({ type: 'closed' }),
   })
@@ -138,7 +139,7 @@ app.whenReady().then(() => {
   // Replayed frames go to the screen only, never into a flight.
   const replay = new ReplayService({
     frame: frame => send({ type: 'frame', frame }),
-    reset: rows => send({ type: 'reset', frames: rows }),
+    reset: contents => send({ type: 'reset', ...(contents ?? { frames: null }) }),
     state: sendReplayState,
   })
 

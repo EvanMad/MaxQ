@@ -3,7 +3,7 @@ import { fluctus, fluctusPosition } from '.'
 import { hexToBytes } from '../../hex'
 import { driverSettings } from '..'
 import type { StreamEvent } from '../driver'
-import { LineSplitter } from './framing'
+import { LineSplitter, parsePacket } from './framing'
 import { decodePayload, flightStage } from './packet'
 
 /** The worked example in Silicdyne's document, also steady-rs's test. */
@@ -68,7 +68,9 @@ describe('fluctusPosition', () => {
 })
 
 describe('LineSplitter', () => {
-  const frame = { kind: 'frame', hex: EXAMPLE, rssi: -65, snr: 6 }
+  const frame = { kind: 'packet', raw: LINE.trim() }
+  const status = (raw: string, token = raw) => ({ kind: 'status', raw, token })
+  const unread = (raw: string) => ({ kind: 'unread', raw })
 
   it.each([[1], [3], [7, 2, 13], [4096]])('gives the same result however the stream is split (%j)', (...sizes) => {
     const text = `Gstartok123\n${LINE}FCpong|Grssi-70/Gsnr5\r\n${LINE}`
@@ -77,20 +79,23 @@ describe('LineSplitter', () => {
     for (let i = 0, k = 0; i < text.length; i += sizes[k++ % sizes.length]) {
       events.push(...splitter.push(text.slice(i, i + sizes[k % sizes.length])))
     }
-    expect(events).toEqual([{ kind: 'status', token: 'Gstartok123' }, frame, { kind: 'status', token: 'pong' }, frame])
+    expect(events).toEqual([status('Gstartok123'), frame, status('FCpong|Grssi-70/Gsnr5', 'pong'), frame])
   })
 
   it('is not misled by FB inside a payload', () => {
     // Four bytes longer, so an inner FB is followed by exactly a shorter payload.
     const hex = `0000FB${EXAMPLE}00`
-    expect(new LineSplitter().push(`FB${hex}|Grssi-65/Gsnr6\n`)).toEqual([{ ...frame, hex }])
+    expect(parsePacket(`FB${hex}|Grssi-65/Gsnr6`)).toEqual({ hex, rssi: -65, snr: 6 })
   })
 
-  it('finds a packet after noise, and drops damaged ones', () => {
-    const s = new LineSplitter()
-    expect(s.push(`x\u0000?${LINE}`)).toEqual([frame])
-    expect(s.push(`FB${EXAMPLE.slice(0, 40)}|Grssi-65/Gsnr6\nFB${EXAMPLE.replace('3E', 'ZZ')}|Grssi-1/Gsnr1\n\n`)).toEqual([])
-    expect(s.push(`FB${EXAMPLE}|Grss\n`)).toEqual([{ ...frame, rssi: null, snr: null }])
+  it('finds a packet after noise, and keeps damaged ones as unread', () => {
+    const noisy = `x\u0000?${LINE.trim()}`
+    expect(new LineSplitter().push(`${noisy}\n`)).toEqual([{ kind: 'packet', raw: noisy }])
+    expect(parsePacket(noisy)?.hex).toBe(EXAMPLE)
+    const short = `FB${EXAMPLE.slice(0, 40)}|Grssi-65/Gsnr6`
+    const notHex = `FB${EXAMPLE.replace('3E', 'ZZ')}|Grssi-1/Gsnr1`
+    expect(new LineSplitter().push(`${short}\n${notHex}\n\n`)).toEqual([unread(short), unread(notHex)])
+    expect(parsePacket(`FB${EXAMPLE}|Grssi-6`)).toEqual({ hex: EXAMPLE, rssi: null, snr: null })
   })
 
   it('flushes a packet with no line end, once, but nothing incomplete', () => {

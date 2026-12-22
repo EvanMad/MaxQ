@@ -3,12 +3,14 @@ import { mkdtempSync, readdirSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FIRST_DEVICE } from '@shared/device'
 import type { FlightState } from '@shared/ipc'
 import { RecordingLibrary } from '../replay/library'
 import { loadRecording } from '../replay/recording'
 import { FLIGHT_STATE_INTERVAL_MS, FlightService, flightFileName, validateNewFlight } from './FlightService'
 
 const HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
+const PACKET = { kind: 'packet', raw: `RB${HEX}|Grssi-60/Gsnr7` } as const
 const AT = new Date(2026, 5, 19, 13, 48, 5) // local time
 
 describe('flightFileName', () => {
@@ -53,13 +55,13 @@ describe('FlightService', () => {
 
   it('records nothing without a flight', () => {
     expect(service.active).toBeNull()
-    expect(service.record('13:48:05.000', HEX, -60, 7)).toBeNull()
+    expect(service.record('reperix', '13:48:05.000', PACKET)).toBeNull()
     expect(service.recent(10)).toEqual([])
     expect(readdirSync(dir)).toEqual([])
   })
 
   it('creates a flight database, records into it, and ends it', () => {
-    const flight = service.start({ name: 'Test launch', notes: 'Pad 3' })
+    const flight = service.start({ name: 'Test launch', notes: 'Pad 3' }, [FIRST_DEVICE])
     expect(flight).toMatchObject({
       file: '2026-06-19_1348_test-launch.rpd',
       name: 'Test launch',
@@ -70,9 +72,9 @@ describe('FlightService', () => {
     })
     expect(states.at(-1)?.active?.name).toBe('Test launch')
 
-    const row = service.record('13:48:05.000', HEX, -60, 7)
-    service.record('13:48:05.500', HEX, null, null)
-    expect(row).toMatchObject({ id: 1, ts: '13:48:05.000', raw_hex: HEX, rssi: -60, snr: 7 })
+    const row = service.record('reperix', '13:48:05.000', PACKET)
+    service.record('reperix', '13:48:05.500', PACKET)
+    expect(row).toMatchObject({ id: 1, ts: '13:48:05.000', device: 'reperix', raw: PACKET.raw })
     expect(service.recent(1)[0].id).toBe(2)
     expect(service.active?.frames).toBe(2)
 
@@ -97,17 +99,17 @@ describe('FlightService', () => {
   })
 
   it('only one flight at a time, and never overwrites a file', () => {
-    service.start({ name: 'A', notes: '' })
-    expect(() => service.start({ name: 'B', notes: '' })).toThrow(/already/)
+    service.start({ name: 'A', notes: '' }, [FIRST_DEVICE])
+    expect(() => service.start({ name: 'B', notes: '' }, [FIRST_DEVICE])).toThrow(/already/)
     service.end()
-    expect(service.start({ name: 'A', notes: '' }).file).toBe('2026-06-19_1348_a-2.rpd')
+    expect(service.start({ name: 'A', notes: '' }, [FIRST_DEVICE]).file).toBe('2026-06-19_1348_a-2.rpd')
   })
 
   it('reports the frame count at most once a second while recording', () => {
     vi.useFakeTimers()
-    service.start({ name: 'Count', notes: '' })
+    service.start({ name: 'Count', notes: '' }, [FIRST_DEVICE])
     const before = states.length
-    for (let i = 0; i < 5; i++) service.record('13:48:05.000', HEX, null, null)
+    for (let i = 0; i < 5; i++) service.record('reperix', '13:48:05.000', PACKET)
     expect(states.length).toBe(before)
     vi.advanceTimersByTime(FLIGHT_STATE_INTERVAL_MS)
     expect(states.length).toBe(before + 1)
@@ -115,14 +117,14 @@ describe('FlightService', () => {
   })
 
   it('resumes a flight that was not ended, but not an ended one or another recording', () => {
-    const { file } = service.start({ name: 'Interrupted', notes: '' })
-    service.record('13:48:05.000', HEX, null, null)
+    const { file } = service.start({ name: 'Interrupted', notes: '' }, [FIRST_DEVICE])
+    service.record('reperix', '13:48:05.000', PACKET)
     service.close() // app stopped mid-flight
     expect(service.active).toBeNull()
 
     const resumed = service.resume(join(dir, file))
     expect(resumed).toMatchObject({ name: 'Interrupted', frames: 1, endedAt: null })
-    service.record('13:48:06.000', HEX, null, null)
+    service.record('reperix', '13:48:06.000', PACKET)
     expect(service.active?.frames).toBe(2)
     service.end()
     expect(() => service.resume(join(dir, file))).toThrow(/already ended/)
@@ -132,16 +134,16 @@ describe('FlightService', () => {
     const db = new Database(old)
     db.exec('CREATE TABLE frames (id INTEGER PRIMARY KEY, ts TEXT, raw_hex TEXT, rssi INTEGER, snr INTEGER)')
     db.close()
-    expect(() => service.resume(old)).toThrow(/not a Reperix recording/)
+    expect(() => service.resume(old)).toThrow(/not a flight recording/)
     const after = new Database(old, { readonly: true })
     expect(after.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([{ name: 'frames' }])
     after.close()
   })
 
   it('a finished flight replays under its own name and lists with its details', async () => {
-    const { file } = service.start({ name: 'Replay me', notes: 'windy' })
-    service.record('13:48:05.000', HEX, null, null)
-    service.record('13:48:06.000', HEX, null, null)
+    const { file } = service.start({ name: 'Replay me', notes: 'windy' }, [FIRST_DEVICE])
+    service.record('reperix', '13:48:05.000', PACKET)
+    service.record('reperix', '13:48:06.000', PACKET)
 
     const library = new RecordingLibrary(dir, () => [service.activePath])
     expect(await library.list()).toEqual([]) // still recording: hidden
@@ -157,7 +159,7 @@ describe('FlightService', () => {
   })
 
   it('lists an empty flight with its details but nothing to play', async () => {
-    const { file } = service.start({ name: 'Scrubbed', notes: '' })
+    const { file } = service.start({ name: 'Scrubbed', notes: '' }, [FIRST_DEVICE])
     service.end()
     const [listed] = await new RecordingLibrary(dir).list()
     expect(listed).toMatchObject({ file, summary: null, error: 'No frames', flight: { name: 'Scrubbed' } })

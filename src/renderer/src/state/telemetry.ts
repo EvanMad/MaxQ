@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { FRAME_HISTORY_LIMIT, type FrameRow } from '@shared/ipc'
-import { DEFAULT_DRIVER, type Driver, type Telemetry } from '@shared/drivers'
-import { hexToBytes } from '@shared/hex'
+import type { Device } from '@shared/device'
+import { driverById, type Driver, type Telemetry } from '@shared/drivers'
 
 /**
  * The renderer's one copy of telemetry: the active flight's recent frames,
@@ -14,44 +14,42 @@ import { hexToBytes } from '@shared/hex'
 /** How many frames the renderer keeps. Pages that show fewer take the newest. */
 export const HISTORY_LIMIT = FRAME_HISTORY_LIMIT
 
-/** A frame, decoded. Its `values` include the signal strength it was received with. */
+/** A frame, read by its device's driver. */
 export interface ParsedFrame extends Telemetry {
   id: number
   timestamp: string
+  device: Device
   driver: Driver
-  rawHex: string
 }
 
 /** Oldest first. Replaced, never mutated, so it can be compared by reference. */
 let frames: readonly ParsedFrame[] = []
+/** The devices of the flight or replay on screen, by id. */
+let devices: ReadonlyMap<string, Device> = new Map()
 const listeners = new Set<() => void>()
 let started = false
 /** When the newest frame arrived, in epoch ms; null with no frames. */
 let lastReceived: number | null = null
 
 /** Frames that arrive while history is loading; null when no load is running. */
-let pending: ParsedFrame[] | null = null
+let pending: FrameRow[] | null = null
 /** Bumped by every reset, so a history load that finishes late is ignored. */
 let generation = 0
 
 function toParsedFrame(row: FrameRow): ParsedFrame | null {
-  try {
-    const packet = DEFAULT_DRIVER.decode(hexToBytes(row.raw_hex))
-    return {
-      ...packet,
-      values: { ...packet.values, rssi: row.rssi, snr: row.snr },
-      id: row.id,
-      timestamp: row.ts,
-      driver: DEFAULT_DRIVER,
-      rawHex: row.raw_hex,
-    }
-  } catch {
-    return null // not a decodable payload
-  }
+  const device = devices.get(row.device)
+  const driver = device && driverById(device.driver)
+  if (!driver) return null
+  const packet = driver.read(row.raw)
+  return packet && { ...packet, id: row.id, timestamp: row.ts, device, driver }
 }
 
 function decodeAll(rows: readonly FrameRow[]): ParsedFrame[] {
   return rows.flatMap(r => toParsedFrame(r) ?? [])
+}
+
+function setDevices(list: readonly Device[]): void {
+  devices = new Map(list.map(d => [d.id, d]))
 }
 
 function publish(next: readonly ParsedFrame[]): void {
@@ -67,12 +65,13 @@ function loadHistory(): void {
   publish([])
   window.api
     .getFrames(HISTORY_LIMIT)
-    .catch(() => [] as FrameRow[])
-    .then(rows => {
+    .catch(() => ({ devices: [] as Device[], frames: [] as FrameRow[] }))
+    .then(loaded => {
       if (gen !== generation) return // reset again since
-      const history = decodeAll(rows).reverse()
+      setDevices(loaded.devices)
+      const history = decodeAll(loaded.frames).reverse()
       const lastId = history.at(-1)?.id ?? -Infinity
-      const live = (pending ?? []).filter(f => f.id > lastId) // the load may already include some
+      const live = decodeAll((pending ?? []).filter(f => f.id > lastId)) // the load may already include some
       pending = null
       const newest = history.at(-1)
       if (newest) lastReceived ??= Date.now() - msSince(newest.timestamp)
@@ -92,16 +91,21 @@ export function startTelemetry(): void {
         generation++
         pending = null
         lastReceived = null
+        setDevices(event.devices)
         publish(decodeAll(event.frames))
       } else {
         loadHistory()
       }
     } else if (event.type === 'frame') {
+      if (pending) {
+        pending.push(event.frame) // read once its device is known
+        lastReceived = Date.now()
+        return
+      }
       const frame = toParsedFrame(event.frame)
       if (!frame) return
       lastReceived = Date.now()
-      if (pending) pending.push(frame)
-      else publish([...frames, frame])
+      publish([...frames, frame])
     }
   })
 

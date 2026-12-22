@@ -32,12 +32,13 @@ src/
       channels.ts      values with the same meaning whichever one sends them
       reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver
       fluctus/         the same for Silicdyne's Fluctus, through a Steady ground station
+    device.ts          a flight computer as the user has set it up
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together
     serial/SerialService.ts  opening, closing and reading the serial port
     rpd/format.ts      the .rpd recording format: the only code that reads or writes it
-    rpd/csv.ts         Export CSV
+    rpd/csv.ts         Export CSV, one file per device
     replay/            plays a recording back as if live
     replay/library.ts  lists the recordings in data/ for the Flights page, with a summary of each
     flight/FlightService.ts  the flight being recorded: start, end, resume
@@ -70,8 +71,8 @@ The app is always in one of three modes, shown in the status bar:
   the app stopped without ending shows as *Interrupted* and can be resumed.
 - **Replay.** A recording plays back; nothing is saved and the radio is locked.
 
-Data flow: serial bytes → the driver's splitter → `FlightService.record` (saved into the
-active flight) → `telemetry:event` → `state/telemetry.ts` decodes once → pages
+Data flow: serial bytes → the driver's splitter → `FlightService.record` (everything
+received is saved) → `telemetry:event` → `state/telemetry.ts` decodes packets once → pages
 read it with `useFrames()`. A replay sends its frames down the same
 `telemetry:event` channel, skipping the recording, so every page works the same
 for replays.

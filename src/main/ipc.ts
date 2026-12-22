@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { existsSync } from 'fs'
 import { mkdir, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 import {
@@ -21,6 +22,7 @@ import {
   type SaveFileResult,
   type TelemetryEvent,
 } from '@shared/ipc'
+import { FIRST_DEVICE } from '@shared/device'
 import { isMapArea } from '@shared/mapArea'
 import type { FlightService } from './flight/FlightService'
 import { readLayoutFile, writeLayoutFile, type LayoutStore } from './layouts/layoutFile'
@@ -86,32 +88,31 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
 
   ipcMain.handle(IPC.getFrames, (_e, limit: unknown) => {
     const n = typeof limit === 'number' && Number.isInteger(limit) ? limit : 0
-    return flights.recent(Math.min(Math.max(n, 0), FRAME_HISTORY_LIMIT))
+    return { devices: flights.active?.devices ?? [], frames: flights.recent(Math.min(Math.max(n, 0), FRAME_HISTORY_LIMIT)) }
   })
 
   // ── Flights ────────────────────────────────────────────────────────────────
 
-  function startFlight(begin: () => void, screens: TelemetryEvent): FlightStartResult {
+  /** Then shows what the flight has recorded: nothing yet, unless it is resumed. */
+  function startFlight(begin: () => void): FlightStartResult {
     if (replay.active) return { ok: false, error: 'Close the replay first' }
     try {
       begin()
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }
-    telemetry(screens)
+    telemetry({ type: 'reset', frames: null })
     return { ok: true, flight: flights.active! }
   }
 
   ipcMain.handle(IPC.flightStart, (_e, input: unknown) =>
-    // A new flight starts with clear screens.
-    startFlight(() => flights.start(input as NewFlight), { type: 'reset', frames: [] }),
+    startFlight(() => flights.start(input as NewFlight, [FIRST_DEVICE])),
   )
 
   ipcMain.handle(IPC.flightResume, (_e, file: unknown) => {
     const path = libraryPath(file)
     if (!path) return { ok: false, error: NOT_IN_LIBRARY }
-    // A resumed flight shows what it had recorded.
-    return startFlight(() => flights.resume(path), { type: 'reset', frames: null })
+    return startFlight(() => flights.resume(path))
   })
 
   // Ending keeps the frames on screen: the last position matters for recovery.
@@ -132,10 +133,12 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
   ipcMain.handle(IPC.libraryExportCsv, async (_e, file: unknown): Promise<CsvExportResult> => {
     const path = libraryPath(file)
     if (!path) return { ok: false, error: NOT_IN_LIBRARY }
-    let csv: string
+    let csvs: { device: string; csv: string }[]
     try {
       const { flight, frames } = readRpd(path)
-      csv = recordingToCsv(flight, frames)
+      csvs = flight.devices
+        .filter(d => frames.some(f => f.device === d.id))
+        .map(d => ({ device: fileStem(d.name), csv: recordingToCsv(flight, d, frames) }))
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }
@@ -148,8 +151,20 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
     const target = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
     if (target.canceled || !target.filePath) return { ok: false }
     try {
-      await writeFile(target.filePath, csv, 'utf8')
-      return { ok: true, path: target.filePath }
+      if (csvs.length === 1) {
+        await writeFile(target.filePath, csvs[0].csv, 'utf8')
+        return { ok: true, path: target.filePath }
+      }
+      // The dialog only asked about the name picked, so files named after it never replace anything.
+      const stem = target.filePath.replace(/\.csv$/i, '')
+      const paths = csvs.map(({ device }, i) => {
+        const same = csvs.slice(0, i).filter(c => c.device === device).length
+        return `${stem} - ${device}${same ? ` ${same + 1}` : ''}.csv`
+      })
+      const taken = paths.find(p => existsSync(p))
+      if (taken) return { ok: false, error: `${basename(taken)} already exists` }
+      await Promise.all(paths.map((p, i) => writeFile(p, csvs[i].csv, { encoding: 'utf8', flag: 'wx' })))
+      return { ok: true, path: paths[0] }
     } catch (err) {
       return { ok: false, error: `Couldn't save: ${(err as Error).message}` }
     }
@@ -283,7 +298,7 @@ export function registerIpcHandlers({ serial, flights, replay, library, layouts,
       title: 'Open a recording',
       defaultPath: library.dir,
       properties: ['openFile'],
-      filters: [{ name: 'Reperix recordings', extensions: [RECORDING_EXTENSION.slice(1)] }],
+      filters: [{ name: 'Flight recordings', extensions: [RECORDING_EXTENSION.slice(1)] }],
     }
     const win = window()
     const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)

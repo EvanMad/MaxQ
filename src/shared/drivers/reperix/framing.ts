@@ -3,20 +3,20 @@ import { parseSignal } from '../signal'
 import { PAYLOAD_MIN_BYTES } from './packet'
 
 /**
- * Splits a Reperix ground station's ASCII stream into frames and status tokens.
+ * Splits a Reperix ground station's stream into packets and status tokens.
  *
  * The stream looks like:
  *   GstartOk262   RB<hex payload>|Grssi-106/Gsnr-2   RB<hex payload>|Grssi...
  *
- * A frame is emitted as soon as its RSSI/SNR metadata is known to be complete:
+ * A packet is emitted as soon as its RSSI/SNR metadata is known to be complete:
  * when any character follows the SNR's digits. It never waits for the next
- * frame, which after a loss of signal may never come. A frame whose metadata is
+ * packet, which after a loss of signal may never come. A packet whose metadata is
  * missing or damaged ends at the next `RB` marker, or at flush().
  */
 
 const MARKER = 'RB'
-/** A frame with complete metadata: the character after the SNR shows its digits have all arrived. */
-const COMPLETE_FRAME_RE = /^RB[^|]*\|[^|]*?Grssi-?\d+\/Gsnr-?\d+(?=\D)/
+/** A packet with complete metadata: the character after the SNR shows its digits have all arrived. */
+const COMPLETE_PACKET_RE = /^RB[^|]*\|[^|]*?Grssi-?\d+\/Gsnr-?\d+(?=\D)/
 /** A status token, emitted only once something ends it, so it is never cut short. */
 const TOKEN_RE = /G(?:startOk|error|stop|busy)[^\s|]*(?=[\s|])/g
 const NON_HEX_RE = /[^0-9a-fA-F]/g
@@ -25,7 +25,7 @@ const NON_HEX_RE = /[^0-9a-fA-F]/g
 const MAX_BUFFER = 65536
 const KEEP_ON_OVERFLOW = 4096
 
-export class FrameDecoder implements StreamSplitter {
+export class PacketSplitter implements StreamSplitter {
   private buf = ''
   /** Where the next status-token scan starts, so no token is emitted twice. */
   private tokenPos = 0
@@ -36,7 +36,7 @@ export class FrameDecoder implements StreamSplitter {
 
     TOKEN_RE.lastIndex = this.tokenPos
     for (let m; (m = TOKEN_RE.exec(this.buf)); ) {
-      events.push({ kind: 'status', token: m[0] })
+      events.push({ kind: 'status', raw: m[0], token: m[0] })
       this.tokenPos = TOKEN_RE.lastIndex
     }
 
@@ -44,34 +44,44 @@ export class FrameDecoder implements StreamSplitter {
     let consumed = 0
     while (start !== -1) {
       const next = this.buf.indexOf(MARKER, start + MARKER.length)
-      let end = next
-      if (next === -1) {
-        const complete = COMPLETE_FRAME_RE.exec(this.buf.slice(start))
-        if (!complete) break
-        end = start + complete[0].length
-      }
-      const frame = parseFrame(this.buf.slice(start, end))
-      if (frame) events.push(frame)
-      consumed = end
+      const text = this.buf.slice(start, next === -1 ? undefined : next)
+      const complete = COMPLETE_PACKET_RE.exec(text)
+      if (next === -1 && !complete) break
+      const raw = complete ? complete[0] : text.trimEnd()
+      events.push(...this.unread(consumed, start), { kind: parsePacket(raw) ? 'packet' : 'unread', raw })
+      consumed = start + raw.length
       start = next
     }
-
     this.drop(consumed)
-    if (this.buf.length > MAX_BUFFER) this.drop(this.buf.length - KEEP_ON_OVERFLOW)
+
+    if (this.buf.length > MAX_BUFFER) {
+      const excess = this.buf.length - KEEP_ON_OVERFLOW
+      events.push(...this.unread(0, excess))
+      this.drop(excess)
+    }
     return events
   }
 
-  /**
-   * Emits the frame still waiting for its end, if its payload has arrived. For
-   * when the stream has gone quiet or closed, so nothing more of it is coming.
-   */
   flush(): StreamEvent[] {
     const start = this.buf.indexOf(MARKER)
     if (start === -1) return []
-    const frame = parseFrame(this.buf.slice(start))
-    if (!frame) return []
+    const raw = this.buf.slice(start).trimEnd()
+    if (!parsePacket(raw)) return []
+    const events: StreamEvent[] = [...this.unread(0, start), { kind: 'packet', raw }]
     this.drop(this.buf.length)
-    return [frame]
+    return events
+  }
+
+  close(): StreamEvent[] {
+    const events = [...this.flush(), ...this.unread(0, this.buf.length)]
+    this.drop(this.buf.length)
+    return events
+  }
+
+  /** What is in part of the buffer besides status tokens, which have been emitted already. */
+  private unread(from: number, to: number): StreamEvent[] {
+    const raw = this.buf.slice(from, to).replace(TOKEN_RE, '').trim()
+    return raw ? [{ kind: 'unread', raw }] : []
   }
 
   private drop(n: number): void {
@@ -82,17 +92,12 @@ export class FrameDecoder implements StreamSplitter {
 }
 
 /** Parses `RB<hex>|<meta>`; null if there is no `|` or the payload is too short. */
-function parseFrame(chunk: string): StreamEvent | null {
-  const bar = chunk.indexOf('|')
-  if (bar === -1) return null
+export function parsePacket(raw: string): { hex: string; rssi: number | null; snr: number | null } | null {
+  const bar = raw.indexOf('|')
+  if (bar === -1 || !raw.startsWith(MARKER)) return null
 
-  let hex = chunk.slice(MARKER.length, bar).replace(NON_HEX_RE, '')
+  let hex = raw.slice(MARKER.length, bar).replace(NON_HEX_RE, '')
   if (hex.length % 2 === 1) hex = hex.slice(0, -1)
   if (hex.length < PAYLOAD_MIN_BYTES * 2) return null
-
-  return {
-    kind: 'frame',
-    hex,
-    ...parseSignal(chunk.slice(bar + 1)),
-  }
+  return { hex, ...parseSignal(raw.slice(bar + 1)) }
 }

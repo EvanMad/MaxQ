@@ -1,3 +1,4 @@
+import type { Device } from '@shared/device'
 import type { FrameRow } from '@shared/ipc'
 import { RpdError, readRpd } from '../rpd/format'
 import { playbackOffsets } from './timeline'
@@ -6,6 +7,7 @@ import { playbackOffsets } from './timeline'
 export interface Recording {
   /** The flight's name. */
   name: string
+  devices: readonly Device[]
   frames: FrameRow[]
   /** When each frame plays, in ms from the first. */
   offsets: number[]
@@ -15,5 +17,10 @@ export interface Recording {
 export function loadRecording(file: string): Recording {
   const { flight, frames } = readRpd(file)
   if (frames.length === 0) throw new RpdError(`“${flight.name}” has no frames to play`)
-  return { name: flight.name, frames, offsets: playbackOffsets(frames) }
+  return {
+    name: flight.name,
+    devices: flight.devices,
+    frames: frames.map(({ packet: _, ...row }) => row),
+    offsets: playbackOffsets(frames),
+  }
 }

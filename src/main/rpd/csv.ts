@@ -1,29 +1,20 @@
-import { DEFAULT_DRIVER } from '@shared/drivers'
-import { hexToBytes } from '@shared/hex'
-import type { FlightMeta, FrameRow } from '@shared/ipc'
+import type { Device } from '@shared/device'
+import { driverById } from '@shared/drivers'
+import type { FlightMeta } from '@shared/ipc'
 import { receivedAtTimes } from '../replay/timeline'
+import type { RecordedFrame } from './format'
 
 /**
- * A recording as CSV, for analysis in a spreadsheet or script. An export, not
- * a recording format: the app doesn't read it back. One row per frame:
+ * One device's packets as CSV, for analysis in a spreadsheet or script. An export,
+ * not a recording format: the app doesn't read it back. One row per packet:
  *
  *   frame        1, 2, 3… in the order received
  *   received_at  UTC receive time, ISO 8601
- *   t_s          seconds since the first frame
+ *   t_s          seconds since the recording's first packet, from any device
  *   rssi, snr    radio link quality at the ground station (dBm, dB)
  *   …            the packet's fields, as its driver lists them; blank when a packet doesn't carry one
  *   raw_hex      the payload as received
  */
-export const CSV_COLUMNS = [
-  'frame',
-  'received_at',
-  't_s',
-  'rssi',
-  'snr',
-  ...DEFAULT_DRIVER.csvFields,
-  'raw_hex',
-]
-
 const NEWLINE = '\r\n' // RFC 4180, and what spreadsheets expect
 
 function cell(value: string | number | null): string {
@@ -35,26 +26,21 @@ function cell(value: string | number | null): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 
-export function recordingToCsv(flight: FlightMeta, frames: readonly FrameRow[]): string {
+/** `frames` is the whole recording, so that times agree between its devices' files. */
+export function recordingToCsv(flight: FlightMeta, device: Device, frames: readonly RecordedFrame[]): string {
+  const { csvFields } = driverById(device.driver)!
   const times = receivedAtTimes(flight.startedAt, frames)
   const firstMs = times.find(t => t !== null)
   const origin = firstMs ? Date.parse(firstMs) : null
 
-  const lines = [CSV_COLUMNS.join(',')]
+  const lines = [['frame', 'received_at', 't_s', 'rssi', 'snr', ...csvFields, 'raw_hex'].join(',')]
   frames.forEach((f, i) => {
-    const { fields } = DEFAULT_DRIVER.decode(hexToBytes(f.raw_hex))
+    if (f.device !== device.id) return
+    const { values, fields, payload } = f.packet
     const at = times[i]
     const t = at !== null && origin !== null ? (Date.parse(at) - origin) / 1000 : null
     lines.push(
-      [
-        i + 1,
-        at,
-        t,
-        f.rssi,
-        f.snr,
-        ...DEFAULT_DRIVER.csvFields.map(key => fields[key] ?? null),
-        f.raw_hex,
-      ]
+      [lines.length, at, t, values.rssi ?? null, values.snr ?? null, ...csvFields.map(key => fields[key] ?? null), payload]
         .map(cell)
         .join(','),
     )

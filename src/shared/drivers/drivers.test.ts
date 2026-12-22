@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { DRIVERS } from '.'
 import { standard, type StandardKey } from './channels'
 
+/** One message from each. */
+const SAMPLES: Record<string, string> = {
+  reperix: 'RB2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000|Grssi-65/Gsnr6',
+  fluctus: 'FB3E00070100BEDD01000000000000006C00AA89109CFF00650000000000000000000E53000000|Grssi-65/Gsnr6',
+}
+
 describe('every driver', () => {
   it('has its own id', () => {
     expect(new Set(DRIVERS.map(d => d.id)).size).toBe(DRIVERS.length)
@@ -16,13 +22,26 @@ describe('every driver', () => {
     }
   })
 
-  it.each(DRIVERS.map(d => [d.id, d] as const))('%s: decodes the shortest payload it accepts', (_id, driver) => {
-    const packet = driver.decode(new Uint8Array(driver.minPayloadBytes))
+  it.each(DRIVERS.map(d => [d.id, d] as const))('%s: reads its own packets and nothing else', (id, driver) => {
+    const packet = driver.read(SAMPLES[id])!
     const known = new Set(driver.channels.map(c => c.key))
     expect(Object.keys(packet.values).filter(k => !known.has(k))).toEqual([])
     expect(Object.keys(packet.fields)).toEqual(expect.arrayContaining([...driver.csvFields]))
+    expect(packet.values).toMatchObject({ rssi: -65, snr: 6 })
     const labels = driver.details(packet).map(([label]) => label)
     expect(new Set(labels).size).toBe(labels.length)
-    expect(() => driver.decode(new Uint8Array(driver.minPayloadBytes - 1))).toThrow(/too short/)
+
+    for (const other of Object.keys(SAMPLES)) if (other !== id) expect(driver.read(SAMPLES[other])).toBeNull()
+    for (const text of ['', 'GstartOk262', SAMPLES[id].slice(0, 40)]) expect(driver.read(text)).toBeNull()
+  })
+
+  it.each(DRIVERS.map(d => [d.id, d] as const))('%s: gives back everything it was sent', (id, driver) => {
+    const splitter = driver.createSplitter()
+    const sent = `noise ${SAMPLES[id]}\nGstop\n${SAMPLES[id].slice(0, 30)}\n${SAMPLES[id]}\n\u00ff\u0000half a mess`
+    const events = [...sent].flatMap(c => splitter.push(c))
+    events.push(...splitter.close())
+    expect(events.filter(e => e.kind === 'packet').map(e => driver.read(e.raw)?.payload)).toEqual(Array(2).fill(driver.read(SAMPLES[id])!.payload))
+    const visible = (s: string) => [...s.replace(/\s/g, '')].sort().join('')
+    expect(visible(events.map(e => e.raw).join(''))).toBe(visible(sent))
   })
 })
