@@ -1,5 +1,6 @@
 import { readdir, stat } from 'fs/promises'
 import { extname, join, resolve } from 'path'
+import type { Device } from '@shared/device'
 import { RECORDING_EXTENSION, type RecordingInfo, type RecordingSummary } from '@shared/ipc'
 import { readRpd, type RecordedFrame } from '../rpd/format'
 import { SESSION_GAP_MS, playbackOffsets, timeOfDayMs } from './timeline'
@@ -10,10 +11,15 @@ export function isRecordingName(name: string): boolean {
 }
 
 /** Facts about a recording for the library list. Pure, so it can be tested. */
-export function summarize(frames: readonly Pick<RecordedFrame, 'ts' | 'packet'>[], offsets: readonly number[]): RecordingSummary {
+export function summarize(
+  frames: readonly Pick<RecordedFrame, 'ts' | 'device' | 'packet'>[],
+  offsets: readonly number[],
+  devices: readonly Device[],
+): RecordingSummary {
   let sessions = frames.length > 0 ? 1 : 0
   let prev: number | null = null
   let peakAltitude: number | null = null
+  let peakDevice: string | null = null
   let gpsFrames = 0
 
   for (const f of frames) {
@@ -24,7 +30,10 @@ export function summarize(frames: readonly Pick<RecordedFrame, 'ts' | 'packet'>[
     }
     const { values, position } = f.packet
     const altitude = values.altitude ?? null
-    if (altitude !== null && (peakAltitude === null || altitude > peakAltitude)) peakAltitude = altitude
+    if (altitude !== null && (peakAltitude === null || altitude > peakAltitude)) {
+      peakAltitude = altitude
+      peakDevice = f.device
+    }
     if (position) gpsFrames++
   }
 
@@ -35,6 +44,7 @@ export function summarize(frames: readonly Pick<RecordedFrame, 'ts' | 'packet'>[
     lastTime: frames[frames.length - 1]?.ts ?? null,
     sessions,
     peakAltitude,
+    peakDevice: devices.length > 1 ? (devices.find(d => d.id === peakDevice)?.name ?? null) : null,
     gpsFrames,
   }
 }
@@ -103,7 +113,7 @@ function describe(file: string, path: string, sizeBytes: number): RecordingInfo 
     if (frames.length === 0) {
       return { file, sizeBytes, flight, summary: null, error: 'No frames' }
     }
-    return { file, sizeBytes, flight, summary: summarize(frames, playbackOffsets(frames)), error: null }
+    return { file, sizeBytes, flight, summary: summarize(frames, playbackOffsets(frames), flight.devices), error: null }
   } catch (err) {
     return { file, sizeBytes, flight: null, summary: null, error: (err as Error).message }
   }

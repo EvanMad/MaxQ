@@ -174,7 +174,7 @@ export function readRpdFlight(file: string): FlightMeta {
 /** One recording, open for writing while its flight is recorded. */
 export class RpdWriter {
   private readonly insertStmt: Database.Statement<unknown[]>
-  private readonly recentStmt: Database.Statement<[number]>
+  private readonly recentStmt: Database.Statement<unknown[]>
   /** Each device's row in this file. */
   private readonly deviceRows: Map<string, number>
 
@@ -188,7 +188,7 @@ export class RpdWriter {
         : 'INSERT INTO frames (device, ts, kind, raw) VALUES (?, ?, ?, ?)',
     )
     this.recentStmt = db.prepare(
-      version === 1 ? `${V1_ROWS} ORDER BY id DESC LIMIT ?` : `${V2_ROWS} WHERE f.kind = 'packet' ORDER BY f.id DESC LIMIT ?`,
+      version === 1 ? `${V1_ROWS} ORDER BY id DESC LIMIT ?` : `${V2_ROWS} WHERE f.device = ? AND f.kind = 'packet' ORDER BY f.id DESC LIMIT ?`,
     )
     const rows = version === 1 ? [] : (db.prepare('SELECT id, uid FROM devices').all() as { id: number; uid: string }[])
     this.deviceRows = new Map(rows.map(r => [r.uid, r.id]))
@@ -239,6 +239,19 @@ export class RpdWriter {
     return check(this.db, 'recording').flight
   }
 
+  /** Adds a device to the flight, or updates its name and settings if it is already part of it. */
+  putDevice({ id, name, driver, settings }: Device): void {
+    if (this.version === 1) {
+      if (id !== FIRST_DEVICE.id || driver !== FIRST_DEVICE.driver) throw new Error('An older recording can only hold one Reperix')
+      return
+    }
+    this.db
+      .prepare('INSERT INTO devices (uid, name, driver, settings) VALUES (?, ?, ?, ?) ON CONFLICT (uid) DO UPDATE SET name = excluded.name, settings = excluded.settings')
+      .run(id, name, driver, JSON.stringify(settings))
+    const row = this.db.prepare('SELECT id FROM devices WHERE uid = ?').get(id) as { id: number }
+    this.deviceRows.set(id, row.id)
+  }
+
   /** Saves a message. Throws if it can't be, except what version 1 has no place for: anything but a packet. */
   insert(device: string, ts: string, kind: StreamEvent['kind'], raw: string): FrameRow | null {
     if (this.version === 1) return this.insertV1(device, ts, raw)
@@ -256,10 +269,12 @@ export class RpdWriter {
     return { id: Number(lastInsertRowid), ts, device, raw }
   }
 
-  /** The most recent `limit` packets, newest first. */
+  /** The most recent packets, up to `limit` from each device, newest first. */
   recent(limit: number): FrameRow[] {
-    const rows = this.recentStmt.all(limit)
-    return this.version === 1 ? (rows as V1Row[]).map(fromV1) : (rows as Parameters<typeof fromV2>[0][]).map(fromV2)
+    if (this.version === 1) return (this.recentStmt.all(limit) as V1Row[]).map(fromV1)
+    return [...this.deviceRows.values()]
+      .flatMap(row => (this.recentStmt.all(row, limit) as Parameters<typeof fromV2>[0][]).map(fromV2))
+      .sort((a, b) => b.id - a.id)
   }
 
   /** How many packets it holds. */

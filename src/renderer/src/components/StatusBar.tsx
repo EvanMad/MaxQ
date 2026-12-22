@@ -1,35 +1,16 @@
 import { useEffect, useState } from 'react'
-import { History, Pause, Play, Plug, PlugZap, Square, X } from 'lucide-react'
+import { History, Pause, Play, Square, X } from 'lucide-react'
+import type { Device } from '@shared/device'
+import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
+import { Combobox } from '@/components/ui/Combobox'
 import { EndFlightDialog } from '@/components/FlightDialogs'
-import { useConnection } from '@/context/ConnectionContext'
+import type { FlightInfo } from '@shared/ipc'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
-import { useFreshnessClock, type Freshness } from '@/state/freshness'
-import { formatDuration, formatLength, useReplay } from '@/state/replay'
+import { NO_PACKETS, useFreshnessClock, worstLevel, type Freshness } from '@/state/freshness'
+import { formatDuration, useReplay } from '@/state/replay'
+import { selectRocket, useRockets, useSelectedRocket } from '@/state/rockets'
+import { useTelemetry } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
-
-const BLINK_MS = 350
-
-/** Whether a frame arrived just now. */
-function useBlink(): boolean {
-  const [blink, setBlink] = useState(false)
-
-  useEffect(() => {
-    if (!window.api) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const off = window.api.onTelemetry(event => {
-      if (event.type !== 'frame') return
-      setBlink(true)
-      clearTimeout(timer)
-      timer = setTimeout(() => setBlink(false), BLINK_MS)
-    })
-    return () => {
-      off()
-      clearTimeout(timer)
-    }
-  }, [])
-
-  return blink
-}
 
 /** Re-renders the caller every `ms` while `active`, so relative times stay current. */
 function useTick(ms: number, active: boolean) {
@@ -50,8 +31,8 @@ const smallButton = 'flex items-center gap-1.5 rounded-md border px-3 py-1.5 tex
 export default function StatusBar() {
   const replay = useReplay()
   const flight = useFlight()
-  const blink = useBlink()
-  const link = useFreshnessClock()
+  const freshness = useFreshnessClock()
+  const level = worstLevel(freshness.values())
   useTick(1000, flight !== null)
 
   return (
@@ -59,16 +40,16 @@ export default function StatusBar() {
       className={cn(
         'flex h-11 flex-shrink-0 items-center gap-3 border-b px-4',
         !flight && replay.status === 'empty' ? 'border-border bg-background'
-        : link.level === 'late' ? 'border-amber-500/60 bg-amber-500/15'
-        : link.level === 'lost' ? 'border-red-500/70 bg-red-500/20'
+        : level === 'late' ? 'border-amber-500/60 bg-amber-500/15'
+        : level === 'lost' ? 'border-red-500/70 bg-red-500/20'
         : flight ? 'border-red-500/30 bg-red-500/[0.04]'
         : 'border-border bg-background',
       )}
     >
       {replay.status !== 'empty' ? (
-        <ReplayStatus name={replay.name} link={link} blink={blink} />
+        <ReplayStatus name={replay.name} freshness={freshness} />
       ) : flight ? (
-        <FlightStatus name={flight.name} startedAt={flight.startedAt} link={link} blink={blink} />
+        <FlightStatus flight={flight} freshness={freshness} />
       ) : (
         <IdleStatus />
       )}
@@ -76,42 +57,29 @@ export default function StatusBar() {
   )
 }
 
-/** Time since the last packet, as a warning once packets are overdue. */
-function LinkAge({ link: { level, ageMs } }: { link: Freshness }) {
-  if (ageMs === null) return null
-  if (level === 'live') {
-    return (
-      <>
-        <span className="text-muted-foreground/30">·</span>
-        <span className="text-xs text-muted-foreground/60">last packet just now</span>
-      </>
-    )
-  }
-  return (
-    <span className={cn('whitespace-nowrap text-xs font-semibold tabular-nums', level === 'lost' ? 'text-red-500' : 'text-amber-500')}>
-      {level === 'lost' ? 'Signal lost' : 'No packets'} · {formatLength(ageMs)}
-    </span>
-  )
-}
-
-function Dot({ className, ping }: { className: string; ping?: string }) {
-  return (
-    <span className="relative flex h-2.5 w-2.5 items-center justify-center">
-      {ping && <span className={cn('absolute inline-flex h-full w-full animate-ping rounded-full opacity-75', ping)} />}
-      <span className={cn('relative inline-flex h-2 w-2 rounded-full transition-colors duration-200', className)} />
-    </span>
-  )
-}
-
 function IdleStatus() {
+  const rockets = useRockets()
+  const rocket = useSelectedRocket()
   return (
     <>
-      <Dot className="bg-muted-foreground/30" />
+      <span className="h-2 w-2 rounded-full bg-muted-foreground/30" />
       <span className="text-xs text-muted-foreground">No active flight</span>
       <div className="flex-1" />
+      {rockets.length > 1 ? (
+        <Combobox
+          className="w-44 [&_input]:py-1 [&_input]:text-xs"
+          label="Rocket"
+          value={rocket!.id}
+          options={rockets.map(r => ({ value: r.id, label: r.name }))}
+          onChange={selectRocket}
+        />
+      ) : (
+        <span className="max-w-[16rem] truncate text-xs text-muted-foreground">{rocket?.name}</span>
+      )}
       <button
         onClick={openStartFlightDialog}
-        className={cn(smallButton, 'border-transparent bg-primary text-primary-foreground hover:opacity-90')}
+        disabled={!rocket}
+        className={cn(smallButton, 'disabled:opacity-50 border-transparent bg-primary text-primary-foreground hover:opacity-90')}
       >
         Start flight
       </button>
@@ -119,18 +87,19 @@ function IdleStatus() {
   )
 }
 
-function FlightStatus({
-  name,
-  startedAt,
-  link,
-  blink,
-}: {
-  name: string
-  startedAt: string
-  link: Freshness
-  blink: boolean
-}) {
-  const { connected, status, toggle } = useConnection()
+type FreshnessById = ReadonlyMap<string, Freshness>
+
+function DeviceStatus({ device, freshness }: { device: Device; freshness: Freshness }) {
+  const link = useLink(device.id)
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <DeviceSignal device={device} link={link} freshness={freshness} />
+      <ConnectButton device={device} link={link} className="h-6 w-6" />
+    </span>
+  )
+}
+
+function FlightStatus({ flight: { name, rocket, startedAt, devices }, freshness }: { flight: FlightInfo; freshness: FreshnessById }) {
   const [ending, setEnding] = useState(false)
   const elapsed = Date.now() - new Date(startedAt).getTime()
 
@@ -143,31 +112,20 @@ function FlightStatus({
       <span className="max-w-[16rem] truncate text-xs font-medium" title={name}>
         {name}
       </span>
+      {rocket && <span className="max-w-[10rem] truncate text-xs text-muted-foreground" title={rocket.name}>{rocket.name}</span>}
       <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatDuration(Math.max(0, elapsed))}</span>
 
       <span className="mx-1 h-4 w-px bg-border" />
 
-      <Dot
-        className={blink ? 'bg-green-300' : link.level === 'lost' ? 'bg-red-500' : link.level === 'late' ? 'bg-amber-500' : connected ? 'bg-green-500' : 'bg-muted-foreground/30'}
-        ping={blink ? 'bg-green-400' : undefined}
-      />
-      <span className="truncate text-xs text-muted-foreground">{status}</span>
-      <LinkAge link={link} />
+      {devices.map(d => (
+        <DeviceStatus key={d.id} device={d} freshness={freshness.get(d.id) ?? NO_PACKETS} />
+      ))}
 
       <div className="flex-1" />
 
       <button
-        onClick={toggle}
-        className={cn(
-          smallButton,
-          connected ? 'border-border text-muted-foreground hover:bg-accent' : 'border-border hover:bg-accent',
-        )}
-      >
-        {connected ? <><PlugZap className="h-3.5 w-3.5" /> Disconnect</> : <><Plug className="h-3.5 w-3.5" /> Connect</>}
-      </button>
-      <button
         onClick={() => setEnding(true)}
-        className={cn(smallButton, 'border-red-500/50 text-red-500 hover:bg-red-500/10')}
+        className={cn(smallButton, 'shrink-0 border-red-500/50 text-red-500 hover:bg-red-500/10')}
       >
         <Square className="h-3 w-3 fill-current" /> End flight
       </button>
@@ -176,15 +134,18 @@ function FlightStatus({
   )
 }
 
-function ReplayStatus({ name, link, blink }: { name: string | null; link: Freshness; blink: boolean }) {
+function ReplayStatus({ name, freshness }: { name: string | null; freshness: FreshnessById }) {
+  const data = useTelemetry()
   return (
     <>
-      <Dot className={blink ? 'bg-blue-300' : 'bg-blue-500'} ping={blink ? 'bg-blue-400' : undefined} />
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <History className="h-3.5 w-3.5 shrink-0 text-blue-400" />
         Replay · <span className="truncate font-medium text-foreground">{name}</span>
       </span>
-      <LinkAge link={link} />
+      <span className="mx-1 h-4 w-px shrink-0 bg-border" />
+      {data.map(({ device }) => (
+        <DeviceSignal key={device.id} device={device} freshness={freshness.get(device.id) ?? NO_PACKETS} replay />
+      ))}
       <div className="flex-1" />
       <ReplayControls />
     </>

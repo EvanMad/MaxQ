@@ -33,13 +33,14 @@ function recording(path: string, name: string, rows: RecordedFrame[], startedAt 
 describe('summarize', () => {
   it('reports length, time span, peak altitude and GPS coverage', () => {
     const f = frames(['13:48:00.000', 120], ['13:48:01.000', 12224, 58_676_600], ['13:48:02.500', 2015, 58_676_700])
-    expect(summarize(f, playbackOffsets(f))).toEqual({
+    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE])).toEqual({
       frames: 3,
       durationMs: 2500,
       firstTime: '13:48:00.000',
       lastTime: '13:48:02.500',
       sessions: 1,
       peakAltitude: 12224,
+      peakDevice: null,
       gpsFrames: 2,
     })
   })
@@ -52,13 +53,19 @@ describe('summarize', () => {
       [`10:${String(gapMinutes).padStart(2, '0')}:02.000`, 0], // long silence
       ['09:00:00.000', 0], // another day
     )
-    expect(summarize(f, playbackOffsets(f)).sessions).toBe(3)
+    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE]).sessions).toBe(3)
   })
 
   it('handles negative altitudes and no frames', () => {
     const f = frames(['10:00:00.000', -12], ['10:00:01.000', -3])
-    expect(summarize(f, playbackOffsets(f)).peakAltitude).toBe(-3)
-    expect(summarize([], [])).toMatchObject({ frames: 0, sessions: 0, peakAltitude: null, firstTime: null })
+    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE]).peakAltitude).toBe(-3)
+    expect(summarize([], [], [FIRST_DEVICE])).toMatchObject({ frames: 0, sessions: 0, peakAltitude: null, firstTime: null })
+  })
+
+  it('names the device that reported the peak, if there were several', () => {
+    const booster = { ...FIRST_DEVICE, id: 'b', name: 'Booster' }
+    const f = frames(['10:00:00.000', 100, 0], ['10:00:01.000', 250, 0], ['10:00:02.000', 90, 0]).map((r, i) => (i === 1 ? { ...r, device: 'b' } : r))
+    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE, booster])).toMatchObject({ peakAltitude: 250, peakDevice: 'Booster' })
   })
 })
 

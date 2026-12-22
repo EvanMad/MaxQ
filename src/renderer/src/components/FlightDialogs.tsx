@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { FLIGHT_NAME_MAX, FLIGHT_NOTES_MAX } from '@shared/ipc'
+import { FLIGHT_LOCATION_MAX, FLIGHT_NAME_MAX, FLIGHT_NOTES_MAX } from '@shared/ipc'
+import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles, Dialog } from '@/components/ui/Dialog'
-import { useConnection } from '@/context/ConnectionContext'
-import { readSetting } from '@/lib/settings'
+import { cn } from '@/lib/utils'
 import { closeStartFlightDialog, useFlight, useStartFlightDialogOpen } from '@/state/flight'
+import { selectRocket, useRockets, useSelectedRocket } from '@/state/rockets'
 
 const label = 'mb-1.5 block text-xs font-medium text-muted-foreground'
 const input =
@@ -12,41 +13,41 @@ const input =
 /** Mounted once, at the app root; opened with `openStartFlightDialog()`. */
 export function StartFlightDialog() {
   const open = useStartFlightDialogOpen()
-  const { connect } = useConnection()
+  const rockets = useRockets()
+  const rocket = useSelectedRocket()
+  /** Devices not flying this time. */
+  const [left, setLeft] = useState<readonly string[]>([])
+  const flying = (rocket?.devices ?? []).filter(d => !left.includes(d.id))
   const [name, setName] = useState('')
+  const [location, setLocation] = useState('')
   const [notes, setNotes] = useState('')
-  const [connectNow, setConnectNow] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-
-  const port = open ? readSetting('serialPort') : ''
-  const baud = open ? readSetting('baudRate') : 0
 
   // Fresh form each time it opens.
   useEffect(() => {
     if (!open) return
     setName('')
+    setLocation('')
     setNotes('')
+    setLeft([])
     setError(null)
-    setConnectNow(true)
     requestAnimationFrame(() => nameRef.current?.focus())
   }, [open])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busy || !rocket) return
     setBusy(true)
     setError(null)
     try {
-      const res = await window.api.flight.start({ name, notes })
+      const res = await window.api.flight.start({ rocket: rocket.id, devices: flying.map(d => d.id), name, location, notes })
       if (!res.ok) {
         setError(res.error)
         return
       }
       closeStartFlightDialog()
-      // A failed connection shows in the status bar; the flight stays started.
-      if (connectNow && port) void connect()
     } finally {
       setBusy(false)
     }
@@ -61,6 +62,36 @@ export function StartFlightDialog() {
     >
       <form onSubmit={submit} className="space-y-4">
         <div>
+          <label className={label} htmlFor="flight-rocket">
+            Rocket
+          </label>
+          <Combobox
+            id="flight-rocket"
+            value={rocket?.id ?? ''}
+            options={rockets.map(r => ({ value: r.id, label: r.name }))}
+            onChange={selectRocket}
+          />
+          <ul className="mt-2 divide-y divide-border rounded-md border border-border text-sm">
+            {rocket?.devices.map(d => (
+              <li key={d.id}>
+                <label className="flex items-center gap-3 px-3 py-2">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-green-500"
+                    checked={!left.includes(d.id)}
+                    onChange={e => setLeft(e.target.checked ? left.filter(id => id !== d.id) : [...left, d.id])}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                  <span className={cn('truncate text-xs text-muted-foreground', d.port ? 'font-mono' : 'text-amber-500')}>
+                    {d.port ? d.port.split('/').pop() : 'No port set'}
+                  </span>
+                </label>
+              </li>
+            ))}
+            {rocket?.devices.length === 0 && <li className="px-3 py-2 text-muted-foreground">No devices</li>}
+          </ul>
+        </div>
+        <div>
           <label className={label} htmlFor="flight-name">
             Name
           </label>
@@ -71,6 +102,19 @@ export function StartFlightDialog() {
             value={name}
             maxLength={FLIGHT_NAME_MAX}
             onChange={e => setName(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className={label} htmlFor="flight-location">
+            Location
+          </label>
+          <input
+            id="flight-location"
+            className={input}
+            value={location}
+            maxLength={FLIGHT_LOCATION_MAX}
+            onChange={e => setLocation(e.target.value)}
+            placeholder="Optional"
           />
         </div>
         <div>
@@ -87,35 +131,13 @@ export function StartFlightDialog() {
           />
         </div>
 
-        <label className="flex items-start gap-2.5 rounded-md border border-border px-3 py-2.5 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 accent-primary"
-            checked={connectNow && !!port}
-            disabled={!port}
-            onChange={e => setConnectNow(e.target.checked)}
-          />
-          <span>
-            Connect radio
-            <span className="block text-xs text-muted-foreground">
-              {port ? (
-                <>
-                  <span className="font-mono">{port.split('/').pop()}</span> @ {baud.toLocaleString()}
-                </>
-              ) : (
-                'No port set'
-              )}
-            </span>
-          </span>
-        </label>
-
         {error && <p className="text-xs text-destructive">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className={buttonStyles.outline} onClick={closeStartFlightDialog} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className={buttonStyles.primary} disabled={busy || !name.trim()}>
+          <button type="submit" className={buttonStyles.primary} disabled={busy || !name.trim() || flying.length === 0}>
             Start
           </button>
         </div>

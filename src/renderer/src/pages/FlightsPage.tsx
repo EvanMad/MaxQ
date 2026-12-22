@@ -7,8 +7,6 @@ import {
   Mountain,
   Pause,
   Play,
-  Plug,
-  PlugZap,
   RotateCcw,
   Square,
   X,
@@ -21,10 +19,13 @@ import {
   type ReplayLoadResult,
   type ReplayState,
 } from '@shared/ipc'
+import { rocketOf, type Device } from '@shared/device'
+import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
 import { EndFlightDialog } from '@/components/FlightDialogs'
-import { useConnection } from '@/context/ConnectionContext'
 import { formatDateTime, openStartFlightDialog, useFlight } from '@/state/flight'
+import { NO_PACKETS, useFreshnessClock, type Freshness } from '@/state/freshness'
 import { formatDuration, formatLength, useReplay } from '@/state/replay'
+import { useRockets, useSelectedRocket } from '@/state/rockets'
 import { cn } from '@/lib/utils'
 
 const sectionHeading = 'mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground'
@@ -66,12 +67,14 @@ export default function FlightsPage() {
 }
 
 function NoFlight() {
+  const rocket = useSelectedRocket()
   return (
     <section className={cn(card, 'flex items-center gap-4 border-dashed px-5 py-4')}>
       <p className="flex-1 text-sm text-muted-foreground">No active flight</p>
       <button
         onClick={openStartFlightDialog}
-        className="flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        disabled={!rocket}
+        className="disabled:opacity-50 flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
       >
         Start flight
       </button>
@@ -80,7 +83,9 @@ function NoFlight() {
 }
 
 function CurrentFlight({ flight }: { flight: FlightInfo }) {
-  const { connected, status, toggle } = useConnection()
+  const freshness = useFreshnessClock()
+  // Those left out can still be added.
+  const left = rocketOf(flight, useRockets())?.devices.filter(d => !flight.devices.some(f => f.id === d.id)) ?? []
   const [ending, setEnding] = useState(false)
   const [, tick] = useState(0)
   useEffect(() => {
@@ -97,6 +102,7 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold">{flight.name}</p>
             <p className="text-xs text-muted-foreground">
+              {[flight.rocket?.name, flight.location].filter(Boolean).map(t => `${t} · `)}
               {formatDateTime(flight.startedAt)} ·{' '}
               <span className="font-mono tabular-nums">{formatDuration(elapsed)}</span>
             </p>
@@ -104,23 +110,14 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
         </div>
         {flight.notes && <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{flight.notes}</p>}
 
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-          <div className="rounded-md bg-accent/40 px-3 py-2">
-            <dt className="text-xs text-muted-foreground">Frames</dt>
-            <dd className="font-mono tabular-nums">{flight.frames.toLocaleString()}</dd>
-          </div>
-          <div className="min-w-0 rounded-md bg-accent/40 px-3 py-2">
-            <dt className="text-xs text-muted-foreground">Radio</dt>
-            <dd className={cn('truncate', connected ? 'text-green-500' : 'text-muted-foreground')} title={status}>
-              {connected ? status : 'Disconnected'}
-            </dd>
-          </div>
-        </dl>
+        <ul className="mt-4 divide-y divide-border rounded-md border border-border">
+          {[...flight.devices, ...left].map(d => (
+            <DeviceRow key={d.id} device={d} freshness={freshness.get(d.id) ?? NO_PACKETS} />
+          ))}
+        </ul>
 
         <div className="mt-4 flex items-center gap-2">
-          <button className={outlineButton} onClick={toggle}>
-            {connected ? <><PlugZap className="h-4 w-4" /> Disconnect</> : <><Plug className="h-4 w-4" /> Connect</>}
-          </button>
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">{flight.frames.toLocaleString()} frames</span>
           <div className="flex-1" />
           <button
             className="flex items-center gap-2 rounded-md border border-red-500/50 px-3 py-2 text-sm font-medium text-red-500 transition-colors hover:bg-red-500/10"
@@ -132,6 +129,18 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
       </div>
       <EndFlightDialog open={ending} onClose={() => setEnding(false)} />
     </section>
+  )
+}
+
+function DeviceRow({ device, freshness }: { device: Device; freshness: Freshness }) {
+  const link = useLink(device.id)
+  return (
+    <li className="flex items-center gap-2 py-1.5 pl-3 pr-1.5">
+      <div className="min-w-0 flex-1">
+        <DeviceSignal device={device} link={link} freshness={freshness} />
+      </div>
+      <ConnectButton device={device} link={link} />
+    </li>
   )
 }
 
@@ -249,7 +258,11 @@ function RecordingRow({
   const f = r.flight
   const interrupted = f !== null && f.endedAt === null
 
-  const facts = s ? `${formatLength(s.durationMs)} · ${s.frames.toLocaleString()} frames` : r.error
+  const facts = [
+    f?.rocket?.name,
+    f?.location,
+    ...(s ? [formatLength(s.durationMs), `${s.frames.toLocaleString()} frames`] : [r.error]),
+  ].filter(Boolean).join(' · ')
 
   return (
     <div className="flex items-center">
@@ -278,6 +291,7 @@ function RecordingRow({
               <span className="flex items-center gap-1" title="Peak altitude">
                 <Mountain className="h-3.5 w-3.5" />
                 {s.peakAltitude.toLocaleString()} m
+                {s.peakDevice && <span className="max-w-[8rem] truncate">{s.peakDevice}</span>}
               </span>
             )}
             {s.gpsFrames > 0 && (

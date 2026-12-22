@@ -1,5 +1,6 @@
 import { SerialPort } from 'serialport'
 import { driverSettings, type Driver, type StreamEvent, type StreamSplitter } from '@shared/drivers'
+import type { PortInfo } from '@shared/device'
 import type { ConnectResult } from '@shared/ipc'
 
 export interface SerialHandlers {
@@ -15,7 +16,7 @@ const START_DELAY_MS = 300
 /** After this long without data, a frame still waiting for its end is taken as it is. */
 const QUIET_MS = 250
 
-/** Owns the single connection to the ground-station radio. */
+/** Owns the connection to one ground-station radio. */
 export class SerialService {
   private port: SerialPort | null = null
   private startTimer: ReturnType<typeof setTimeout> | undefined
@@ -34,12 +35,16 @@ export class SerialService {
     return this.port !== null
   }
 
-  static async listPorts(): Promise<string[]> {
+  static async listPorts(): Promise<PortInfo[]> {
     const ports = await SerialPort.list()
-    return ports.map(p => p.path)
+    return ports.map(({ path, vendorId, productId, serialNumber }) => ({
+      path,
+      usb: serialNumber ? [vendorId, productId, serialNumber].join(':') : null,
+    }))
   }
 
-  async connect(path: string, baudRate: number): Promise<ConnectResult> {
+  /** `settings` are for the driver's start command. */
+  async connect(path: string, baudRate: number, settings: Readonly<Record<string, string>>): Promise<ConnectResult> {
     await this.disconnect()
 
     const sp = new SerialPort({ path: cleanPath(path), baudRate, autoOpen: false })
@@ -74,7 +79,7 @@ export class SerialService {
     })
 
     this.startTimer = setTimeout(() => {
-      if (sp.isOpen) sp.write(this.driver.startCommand(driverSettings(this.driver, {})))
+      if (sp.isOpen) sp.write(this.driver.startCommand(driverSettings(this.driver, settings)))
     }, START_DELAY_MS)
 
     return { ok: true }

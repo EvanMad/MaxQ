@@ -15,7 +15,7 @@ const GAP = 4
  * Typing narrows the list. With `parse`, values that aren't in the list are
  * taken too; otherwise text that matches nothing goes back to the last choice.
  */
-export function Combobox({ value, options, onChange, parse, format = v => v, id, placeholder, disabled, className }: {
+export function Combobox({ value, options, onChange, parse, format = v => v, id, label, placeholder, disabled, className }: {
   value: string
   options: readonly ComboboxOption[]
   onChange: (value: string) => void
@@ -24,6 +24,8 @@ export function Combobox({ value, options, onChange, parse, format = v => v, id,
   /** Shows a value that isn't in the list. */
   format?: (value: string) => string
   id?: string
+  /** Names it where there is no visible label. */
+  label?: string
   placeholder?: string
   disabled?: boolean
   className?: string
@@ -120,6 +122,7 @@ export function Combobox({ value, options, onChange, parse, format = v => v, id,
       <input
         ref={inputRef}
         id={id}
+        aria-label={label}
         role="combobox"
         aria-expanded={listed}
         aria-controls={listId}

@@ -49,6 +49,18 @@ describe('.rpd format', () => {
     expect(read.frames.map(f => [f.id, f.device, f.packet.values.rssi, f.packet.unitId])).toEqual([[1, 'reperix', -60, '547'], [3, 'f1', -65, '62']])
   })
 
+  it('takes in a device mid-flight, and reads recent frames from each', () => {
+    const w = RpdWriter.create(file(), FLIGHT)
+    for (let i = 0; i < 5; i++) w.insert('reperix', `13:22:3${i}.000`, 'packet', RAW)
+    w.putDevice(FLUCTUS)
+    w.insert('f1', '13:22:40.000', 'packet', FLUCTUS_RAW)
+    w.insert('reperix', '13:22:41.000', 'packet', RAW)
+    w.putDevice({ ...FIRST_DEVICE, name: 'Nose' }) // renamed
+    expect(w.recent(2).map(f => [f.id, f.device])).toEqual([[7, 'reperix'], [6, 'f1'], [5, 'reperix']])
+    w.finish('2026-06-19T13:30:00.000Z')
+    expect(readRpd(file()).flight.devices).toEqual([{ ...FIRST_DEVICE, name: 'Nose' }, FLUCTUS])
+  })
+
   it('keeps every byte of what was received, whatever it is', () => {
     const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i))
     const w = RpdWriter.create(file(), FLIGHT)
@@ -100,6 +112,7 @@ describe('.rpd format', () => {
       const w = RpdWriter.resume(file('old.rpd'))
       expect(w.insert('reperix', '13:23:00.000', 'packet', RAW)).toMatchObject({ id: 6, raw: RAW })
       expect(w.insert('reperix', '13:23:01.000', 'status', 'GstartOk262')).toBeNull()
+      expect(() => w.putDevice(FLUCTUS)).toThrow(/older recording/)
       expect(w.recent(1)).toEqual([{ id: 6, ts: '13:23:00.000', device: 'reperix', raw: RAW }])
       w.finish('2026-06-19T13:30:00.000Z')
       const db = new Database(file('old.rpd'), { readonly: true })

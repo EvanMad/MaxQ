@@ -111,7 +111,7 @@ describe('LineSplitter', () => {
   it('keeps its buffer bounded when no lines end', () => {
     const s = new LineSplitter()
     for (let i = 0; i < 100; i++) s.push('x'.repeat(10_000))
-    expect((s as unknown as { buf: string }).buf.length).toBeLessThanOrEqual(4096)
+    expect((s as unknown as { buf: string }).buf.length).toBeLessThanOrEqual(512)
   })
 })
 

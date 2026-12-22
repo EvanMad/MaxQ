@@ -1,7 +1,8 @@
 import type { LinkTiming } from '@shared/drivers'
+import type { ReplayState } from '@shared/ipc'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useReplay } from './replay'
-import { msSince, useFrames, useLastReceived } from './telemetry'
+import { msSince, useTelemetry, type DeviceData } from './telemetry'
 
 /** How old the data on screen is, so old values are never mistaken for live ones. */
 
@@ -19,19 +20,43 @@ export interface Freshness {
   since(timestamp: string): number
 }
 
-const NONE: Freshness = { level: 'live', ageMs: null, since: () => 0 }
+export const NO_PACKETS: Freshness = { level: 'live', ageMs: null, since: () => 0 }
 
 /** For the panels on a page, so they share one clock. */
-export const FreshnessContext = createContext(NONE)
+export const FreshnessContext = createContext(NO_PACKETS)
 export const useFreshness = () => useContext(FreshnessContext)
 
-/** Works out the freshness, and re-renders the caller each second to keep it current. */
-export function useFreshnessClock(): Freshness {
+export function liveFreshness({ driver, frames, lastReceived }: DeviceData, now: number): Freshness {
+  if (frames.length === 0 || lastReceived === null) return NO_PACKETS
+  const ageMs = Math.max(0, now - lastReceived)
+  return { level: linkLevel(ageMs, driver.link), ageMs, since: ts => msSince(ts) }
+}
+
+/**
+ * In a replay, the time is that of the newest frame from any device, and
+ * however long the recording has been silent since.
+ */
+export function replayFreshness(
+  { driver, frames }: DeviceData,
+  all: readonly DeviceData[],
+  replay: Pick<ReplayState, 'frameTime' | 'silenceMs'>,
+): Freshness {
+  const own = frames.at(-1)
+  if (!own) return NO_PACKETS
+  const newest = all.map(d => d.frames.at(-1)).reduce((a, b) => (b && (!a || b.id > a.id) ? b : a)) ?? own
+  // Frames arrive ahead of the state that counts them; until it does, the newest has only just come.
+  const silenceMs = replay.frameTime === newest.timestamp ? replay.silenceMs : 0
+  const since = (ts: string) => msSince(ts, newest.timestamp) + silenceMs
+  const ageMs = since(own.timestamp)
+  return { level: linkLevel(ageMs, driver.link), ageMs, since }
+}
+
+/** Works out each device's freshness, by its id, and re-renders the caller each second to keep it current. */
+export function useFreshnessClock(): ReadonlyMap<string, Freshness> {
   const replay = useReplay()
   const replaying = replay.status !== 'empty'
-  const lastReceived = useLastReceived()
-  const newest = useFrames().at(-1)
-  const ticking = !replaying && lastReceived !== null
+  const data = useTelemetry()
+  const ticking = !replaying && data.some(d => d.lastReceived !== null)
 
   const [, tick] = useState(0)
   useEffect(() => {
@@ -40,13 +65,11 @@ export function useFreshnessClock(): Freshness {
     return () => clearInterval(id)
   }, [ticking])
 
-  if (!newest) return NONE
-  const timing = newest.driver.link
-  if (replaying) {
-    // Frames arrive ahead of the state that counts them; until it does, the newest has only just come.
-    const ageMs = replay.frameTime === newest.timestamp ? replay.silenceMs : 0
-    return { level: linkLevel(ageMs, timing), ageMs, since: ts => msSince(ts, newest.timestamp) + ageMs }
-  }
-  const ageMs = lastReceived === null ? null : Math.max(0, Date.now() - lastReceived)
-  return { level: ageMs === null ? 'live' : linkLevel(ageMs, timing), ageMs, since: ts => msSince(ts) }
+  return new Map(data.map(d => [d.device.id, replaying ? replayFreshness(d, data, replay) : liveFreshness(d, Date.now())]))
+}
+
+/** The most overdue, for warnings about the whole flight. */
+export function worstLevel(all: Iterable<Freshness>): LinkLevel {
+  const levels = new Set([...all].map(f => f.level))
+  return levels.has('lost') ? 'lost' : levels.has('late') ? 'late' : 'live'
 }

@@ -19,8 +19,8 @@ const TEXT_RE = /^FC([^|]+)/
 const STATION_RE = /^G\S+/
 const LINE_END_RE = /[\r\n]+/
 
-/** Past this without a line end the stream is garbage. */
-const MAX_LINE = 4096
+/** Past this without a line end it isn't a Steady station's; its own lines are about 100 characters. */
+const MAX_LINE = 512
 
 export class LineSplitter implements StreamSplitter {
   private buf = ''

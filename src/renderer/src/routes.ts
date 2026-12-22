@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
-import { HardDriveDownload, History, ScrollText, Settings, type LucideIcon } from 'lucide-react'
+import { HardDriveDownload, History, Rocket, ScrollText, Settings, type LucideIcon } from 'lucide-react'
 import FlightsPage from '@/pages/FlightsPage'
+import RocketsPage from '@/pages/RocketsPage'
 import DebugPage from '@/pages/DebugPage'
 import MapsPage from '@/pages/MapsPage'
 import SettingsPage from '@/pages/SettingsPage'
@@ -12,6 +13,7 @@ import SettingsPage from '@/pages/SettingsPage'
  */
 export const ROUTES = [
   { id: 'flights',  label: 'Flights',  icon: History,    page: FlightsPage },
+  { id: 'rockets',  label: 'Rockets',  icon: Rocket,     page: RocketsPage },
   { id: 'maps',     label: 'Maps',     icon: HardDriveDownload, page: MapsPage },
   { id: 'debug',    label: 'Debug',    icon: ScrollText, page: DebugPage },
   { id: 'settings', label: 'Settings', icon: Settings,   page: SettingsPage },

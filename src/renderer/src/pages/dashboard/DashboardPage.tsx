@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { LayoutGrid, Plus, Settings2, Trash2, X } from 'lucide-react'
 import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles } from '@/components/ui/Dialog'
-import { FreshnessContext, useFreshnessClock } from '@/state/freshness'
-import { useFrames } from '@/state/telemetry'
+import { FreshnessContext, NO_PACKETS, useFreshnessClock } from '@/state/freshness'
+import { useTelemetry, type ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 import { Grid } from './Grid'
 import { PAGE_ICONS, PAGE_NAME_MAX, dashboards, type Dashboard, type PageIcon, type PanelItem } from './store'
 import { PANEL_TYPES, panelType, type PanelKind } from './panels'
+
+const NO_FRAMES: readonly ParsedFrame[] = []
 
 /** Closes a popover on a click outside it or on Escape. */
 function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, close: () => void) {
@@ -50,8 +52,10 @@ export default function DashboardPage({
   focusName?: boolean
   onDelete: () => void
 }) {
-  const frames = useFrames()
-  const freshness = useFreshnessClock()
+  // Panels show the first device's data, never a mix.
+  const first = useTelemetry()[0]
+  const frames = first?.frames ?? NO_FRAMES
+  const freshness = useFreshnessClock().get(first?.device.id ?? '') ?? NO_PACKETS
   const id = page.id
 
   function stopEditing() {

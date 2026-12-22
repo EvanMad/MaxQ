@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { Link } from '@shared/device'
 import { IPC, type FlightState, type GseApi, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 
 /** Listens on a channel main pushes to; returns the unsubscribe function. */
@@ -10,8 +11,16 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 
 const api: GseApi = {
   listSerialPorts: () => ipcRenderer.invoke(IPC.listPorts),
-  connect: (port, baud) => ipcRenderer.invoke(IPC.connect, port, baud),
-  disconnect: () => ipcRenderer.invoke(IPC.disconnect),
+  rockets: {
+    get: () => ipcRenderer.invoke(IPC.rocketsGet),
+    save: rockets => ipcRenderer.invoke(IPC.rocketsSave, rockets),
+  },
+  devices: {
+    connect: id => ipcRenderer.invoke(IPC.connect, id),
+    disconnect: id => ipcRenderer.invoke(IPC.disconnect, id),
+    getLinks: () => ipcRenderer.invoke(IPC.linksGet),
+    onLinks: callback => subscribe<Link[]>(IPC.links, callback),
+  },
   getFrames: limit => ipcRenderer.invoke(IPC.getFrames, limit),
 
   onTelemetry: callback => subscribe<TelemetryEvent>(IPC.telemetry, callback),

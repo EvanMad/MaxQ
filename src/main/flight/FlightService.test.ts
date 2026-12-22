@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FIRST_DEVICE } from '@shared/device'
+import { FIRST_DEVICE, FIRST_ROCKET } from '@shared/device'
 import type { FlightState } from '@shared/ipc'
 import { RecordingLibrary } from '../replay/library'
 import { loadRecording } from '../replay/recording'
@@ -26,14 +26,15 @@ describe('flightFileName', () => {
 
 describe('validateNewFlight', () => {
   it('trims and accepts a name with optional notes', () => {
-    expect(validateNewFlight({ name: '  Flight 1 ' })).toEqual({ name: 'Flight 1', notes: '' })
-    expect(validateNewFlight({ name: 'F', notes: ' motor: H128 ' })).toEqual({ name: 'F', notes: 'motor: H128' })
+    expect(validateNewFlight({ name: '  Flight 1 ' })).toEqual({ name: 'Flight 1', location: '', notes: '' })
+    expect(validateNewFlight({ name: 'F', location: ' Leeds ', notes: ' motor: H128 ' })).toEqual({ name: 'F', location: 'Leeds', notes: 'motor: H128' })
   })
   it('rejects bad input', () => {
     expect(() => validateNewFlight({ name: '   ' })).toThrow(/name/)
     expect(() => validateNewFlight(null)).toThrow(/name/)
     expect(() => validateNewFlight({ name: 'x'.repeat(101) })).toThrow(/100/)
     expect(() => validateNewFlight({ name: 'ok', notes: 5 })).toThrow(/notes/)
+    expect(() => validateNewFlight({ name: 'ok', location: 'x'.repeat(101) })).toThrow(/location/)
   })
 })
 
@@ -61,11 +62,13 @@ describe('FlightService', () => {
   })
 
   it('creates a flight database, records into it, and ends it', () => {
-    const flight = service.start({ name: 'Test launch', notes: 'Pad 3' }, [FIRST_DEVICE])
+    const flight = service.start({ name: 'Test launch', location: ' Leeds ', notes: 'Pad 3' }, FIRST_ROCKET, [FIRST_DEVICE])
     expect(flight).toMatchObject({
       file: '2026-06-19_1348_test-launch.rpd',
       name: 'Test launch',
       notes: 'Pad 3',
+      location: 'Leeds',
+      rocket: { id: 'reperix', name: 'My rocket' },
       startedAt: AT.toISOString(),
       endedAt: null,
       frames: 0,
@@ -98,16 +101,21 @@ describe('FlightService', () => {
     db.close()
   })
 
+  it('needs a device', () => {
+    expect(() => service.start({ name: 'A', location: '', notes: '' }, FIRST_ROCKET, [])).toThrow(/No devices/)
+    expect(readdirSync(dir)).toEqual([])
+  })
+
   it('only one flight at a time, and never overwrites a file', () => {
-    service.start({ name: 'A', notes: '' }, [FIRST_DEVICE])
-    expect(() => service.start({ name: 'B', notes: '' }, [FIRST_DEVICE])).toThrow(/already/)
+    service.start({ name: 'A', location: '', notes: '' }, FIRST_ROCKET, [FIRST_DEVICE])
+    expect(() => service.start({ name: 'B', location: '', notes: '' }, FIRST_ROCKET, [FIRST_DEVICE])).toThrow(/already/)
     service.end()
-    expect(service.start({ name: 'A', notes: '' }, [FIRST_DEVICE]).file).toBe('2026-06-19_1348_a-2.rpd')
+    expect(service.start({ name: 'A', location: '', notes: '' }, FIRST_ROCKET, [FIRST_DEVICE]).file).toBe('2026-06-19_1348_a-2.rpd')
   })
 
   it('reports the frame count at most once a second while recording', () => {
     vi.useFakeTimers()
-    service.start({ name: 'Count', notes: '' }, [FIRST_DEVICE])
+    service.start({ name: 'Count', location: '', notes: '' }, FIRST_ROCKET, [FIRST_DEVICE])
     const before = states.length
     for (let i = 0; i < 5; i++) service.record('reperix', '13:48:05.000', PACKET)
     expect(states.length).toBe(before)
@@ -117,7 +125,7 @@ describe('FlightService', () => {
   })
 
   it('resumes a flight that was not ended, but not an ended one or another recording', () => {
-    const { file } = service.start({ name: 'Interrupted', notes: '' }, [FIRST_DEVICE])
+    const { file } = service.start({ name: 'Interrupted', location: '', notes: '' }, FIRST_ROCKET, [FIRST_DEVICE])
     service.record('reperix', '13:48:05.000', PACKET)
     service.close() // app stopped mid-flight
     expect(service.active).toBeNull()
@@ -141,7 +149,7 @@ describe('FlightService', () => {
   })
 
   it('a finished flight replays under its own name and lists with its details', async () => {
-    const { file } = service.start({ name: 'Replay me', notes: 'windy' }, [FIRST_DEVICE])
+    const { file } = service.start({ name: 'Replay me', location: '', notes: 'windy' }, FIRST_ROCKET, [FIRST_DEVICE])
     service.record('reperix', '13:48:05.000', PACKET)
     service.record('reperix', '13:48:06.000', PACKET)
 
@@ -159,7 +167,7 @@ describe('FlightService', () => {
   })
 
   it('lists an empty flight with its details but nothing to play', async () => {
-    const { file } = service.start({ name: 'Scrubbed', notes: '' }, [FIRST_DEVICE])
+    const { file } = service.start({ name: 'Scrubbed', location: '', notes: '' }, FIRST_ROCKET, [FIRST_DEVICE])
     service.end()
     const [listed] = await new RecordingLibrary(dir).list()
     expect(listed).toMatchObject({ file, summary: null, error: 'No frames', flight: { name: 'Scrubbed' } })
