@@ -64,7 +64,7 @@ src/
     pages/dashboard/   each rocket's views: panels on a grid, saved to layouts.json
       panelDevice.ts   which device's data a panel shows
       panels/          the kinds of panel, and what each needs a device to send
-    pages/             the fixed pages, and a rocket's setup
+    pages/             the home page, the fixed pages, and a rocket's setup
     components/        shell (Sidebar, RocketSidebar, StatusBar), ui/, charts/
 ```
 

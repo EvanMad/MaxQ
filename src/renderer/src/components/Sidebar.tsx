@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Pencil, Plus, Rocket as RocketIcon, type LucideIcon } from 'lucide-react'
+import { Pencil, Plus, Rocket as RocketIcon, Trash2, type LucideIcon } from 'lucide-react'
 import type { Rocket } from '@shared/device'
 import { cn } from '@/lib/utils'
 import { useSetting } from '@/lib/settings'
@@ -20,9 +20,11 @@ interface SidebarProps {
   /** The rocket whose page is open; null on a fixed page. */
   activeRocket: string | null
   activePage: PageId
+  onHome: () => void
   onNavigate: (page: PageId) => void
   onOpenRocket: (id: string) => void
   onEditRocket: (id: string) => void
+  onDeleteRocket: (id: string) => void
   onNewRocket: () => void
 }
 
@@ -58,7 +60,7 @@ function NavButton({ icon: Icon, label, active, live, dashed, onClick, onContext
 }
 
 /** The rockets, and the app's fixed pages below them. A rocket's own views are in the sidebar beside this (RocketSidebar). */
-export default function Sidebar({ rockets, recording, live, activeRocket, activePage, onNavigate, onOpenRocket, onEditRocket, onNewRocket }: SidebarProps) {
+export default function Sidebar({ rockets, recording, live, activeRocket, activePage, onHome, onNavigate, onOpenRocket, onEditRocket, onDeleteRocket, onNewRocket }: SidebarProps) {
   const [order, setOrder] = useSetting('sidebarOrder')
   const routes = orderRoutes(order)
   /** The rocket whose right-click menu is open, and where. */
@@ -79,10 +81,10 @@ export default function Sidebar({ rockets, recording, live, activeRocket, active
 
   return (
     <aside className="flex h-full w-16 flex-col items-center border-r border-sidebar-border bg-sidebar py-4">
-      <div className="mb-4 flex h-10 w-10 shrink-0 items-center justify-center" title="LURA">
+      <button onClick={onHome} title="Home" aria-label="Home" className="mb-4 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
         <img src={luraEmblem} alt="LURA" draggable={false} className="h-10 w-10 select-none dark:hidden" />
         <img src={luraEmblemDark} alt="LURA" draggable={false} className="hidden h-10 w-10 select-none dark:block" />
-      </div>
+      </button>
 
       <nav aria-label="Rockets" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         <SortableList items={rockets} onMove={moveRocket}>
@@ -124,7 +126,16 @@ export default function Sidebar({ rockets, recording, live, activeRocket, active
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}
-          items={[{ label: 'Edit', icon: Pencil, onSelect: () => onEditRocket(menu.id) }]}
+          items={[
+            { label: 'Edit', icon: Pencil, onSelect: () => onEditRocket(menu.id) },
+            {
+              label: 'Delete',
+              icon: Trash2,
+              destructive: true,
+              disabled: live?.as === 'flight' && live.id === menu.id,
+              onSelect: () => onDeleteRocket(menu.id),
+            },
+          ]}
         />
       )}
     </aside>

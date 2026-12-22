@@ -30,11 +30,12 @@ function newDevice(driver: Driver, devices: readonly DeviceConfig[]): DeviceConf
 }
 
 /** One rocket: its flight computers, the radio each is received through, and its views as files. */
-export default function RocketSetup({ rocket, onAdd, onRemoved }: {
+export default function RocketSetup({ rocket, onAdd, onDelete }: {
   rocket: Rocket
   /** Adds another rocket; a copy also takes the views of the one it is of. Returns what went wrong. */
   onAdd: (rocket: Rocket, copyOf?: Rocket) => Promise<string | null>
-  onRemoved: () => void
+  /** Asks first. */
+  onDelete: () => void
 }) {
   const rockets = useRockets()
   const links = useLinks()
@@ -44,6 +45,7 @@ export default function RocketSetup({ rocket, onAdd, onRemoved }: {
   const [ports, setPorts] = useState<PortInfo[]>([])
   const [scanning, setScanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** The device waiting on confirmation. */
   const [removing, setRemoving] = useState<{ name: string; remove: () => void } | null>(null)
 
   const scan = useCallback(async () => {
@@ -67,13 +69,6 @@ export default function RocketSetup({ rocket, onAdd, onRemoved }: {
     setError(await onAdd(copy, rocket))
   }
 
-  async function remove() {
-    const problem = await saveRockets(rockets.filter(r => r.id !== rocket.id))
-    if (problem) return setError(problem)
-    dashboards.removeRocket(rocket.id)
-    onRemoved()
-  }
-
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl space-y-8 px-8 py-8">
@@ -85,11 +80,11 @@ export default function RocketSetup({ rocket, onAdd, onRemoved }: {
               <Copy className="h-4 w-4" />
             </button>
             <button
-              onClick={() => setRemoving({ name: rocket.name, remove: () => void remove() })}
+              onClick={onDelete}
               disabled={flying}
               className={iconButton}
-              aria-label={`Remove ${rocket.name}`}
-              title="Remove"
+              aria-label={`Delete ${rocket.name}`}
+              title="Delete"
             >
               <Trash2 className="h-4 w-4" />
             </button>

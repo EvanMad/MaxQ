@@ -24,10 +24,12 @@ export const ROUTES = [
 
 export type Route = (typeof ROUTES)[number]
 
+/** The page the app opens on. */
+export const HOME = 'home'
 /** The page a rocket is set up on. */
 export const SETUP = 'setup'
 
-/** A fixed page's id or, for the rocket open, a view's id or `SETUP`. */
+/** `HOME`, a fixed page's id or, for the rocket open, a view's id or `SETUP`. */
 export type PageId = string
 
 export function fixedRoute(id: PageId): Route | undefined {

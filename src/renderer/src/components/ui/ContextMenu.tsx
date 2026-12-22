@@ -7,6 +7,7 @@ export interface MenuItem {
   label: string
   icon?: LucideIcon
   destructive?: boolean
+  disabled?: boolean
   onSelect: () => void
 }
 
@@ -53,16 +54,17 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
       onContextMenu={e => e.preventDefault()}
       className="fixed z-[2000] min-w-32 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
     >
-      {items.map(({ label, icon: Icon, destructive, onSelect }) => (
+      {items.map(({ label, icon: Icon, destructive, disabled, onSelect }) => (
         <button
           key={label}
           role="menuitem"
+          disabled={disabled}
           onClick={() => {
             onClose()
             onSelect()
           }}
           className={cn(
-            'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent',
+            'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50',
             destructive && 'text-destructive',
           )}
         >
