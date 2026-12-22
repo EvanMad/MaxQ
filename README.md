@@ -27,13 +27,13 @@ npm run build
 ```
 src/
   shared/              used by main, preload and renderer
-    packet.ts          packet layout: decoding and display, driven by PACKET_FIELDS
-    device.ts          what the app needs from any tracker, whichever it is (position, link timing)
-    reperix.ts         the Reperix's answers to device.ts
+    drivers/           one folder per flight computer: everything particular to it
+      driver.ts        what the app needs from any flight computer
+      channels.ts      values with the same meaning whichever one sends them
+      reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together
-    serial/framing.ts  splits the radio's byte stream into frames and status tokens
     serial/SerialService.ts  opening, closing and reading the serial port
     rpd/format.ts      the .rpd recording format: the only code that reads or writes it
     rpd/csv.ts         Export CSV
@@ -69,7 +69,7 @@ The app is always in one of three modes, shown in the status bar:
   the app stopped without ending shows as *Interrupted* and can be resumed.
 - **Replay.** A recording plays back; nothing is saved and the radio is locked.
 
-Data flow: serial bytes → `FrameDecoder` → `FlightService.record` (saved into the
+Data flow: serial bytes → the driver's splitter → `FlightService.record` (saved into the
 active flight) → `telemetry:event` → `state/telemetry.ts` decodes once → pages
 read it with `useFrames()`. A replay sends its frames down the same
 `telemetry:event` channel, skipping the recording, so every page works the same
@@ -78,8 +78,12 @@ for replays.
 ### Common changes
 
 - **New telemetry field:** add an entry to `PACKET_FIELDS` in
-  `src/shared/packet.ts`. The `Packet` type, the decoder and the Debug page follow.
+  `src/shared/drivers/reperix/packet.ts`. The `Packet` type, the decoder and the
+  Debug page follow. To show or plot it, add a channel in `reperix/index.ts` too.
   Mirror it in `decode_payload()` in `scripts/parser.py` for the export scripts.
+- **New flight computer:** write its driver in a folder under `src/shared/drivers/`
+  and list it in `drivers/index.ts`. Use a standard channel only for a value that
+  really means the same thing.
 - **New page:** create it under `src/renderer/src/pages/` and add it to `ROUTES`
   in `src/renderer/src/routes.ts`.
 - **New main-process call:** add the channel and its type to `src/shared/ipc.ts`,

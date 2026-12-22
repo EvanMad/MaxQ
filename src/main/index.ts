@@ -1,6 +1,7 @@
 import { app, dialog, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
+import { DEFAULT_DRIVER } from '@shared/drivers'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
@@ -119,7 +120,7 @@ app.whenReady().then(() => {
   const flightService = new FlightService({ dir, onChange: sendFlightState })
   flights = flightService
 
-  const serialService = new SerialService({
+  const serialService = new SerialService(DEFAULT_DRIVER, {
     onFrame(hex, rssi, snr) {
       try {
         const frame = flightService.record(receiveTimestamp(), hex, rssi, snr)

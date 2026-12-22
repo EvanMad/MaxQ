@@ -1,7 +1,8 @@
-import { PAYLOAD_MIN_BYTES } from '@shared/packet'
+import type { StreamEvent, StreamSplitter } from '../driver'
+import { PAYLOAD_MIN_BYTES } from './packet'
 
 /**
- * Splits the ground station's ASCII stream into frames and status tokens.
+ * Splits a Reperix ground station's ASCII stream into frames and status tokens.
  *
  * The stream looks like:
  *   GstartOk262   RB<hex payload>|Grssi-106/Gsnr-2   RB<hex payload>|Grssi...
@@ -11,10 +12,6 @@ import { PAYLOAD_MIN_BYTES } from '@shared/packet'
  * frame, which after a loss of signal may never come. A frame whose metadata is
  * missing or damaged ends at the next `RB` marker, or at flush().
  */
-
-export type FramingEvent =
-  | { kind: 'frame'; hex: string; rssi: number | null; snr: number | null }
-  | { kind: 'status'; token: string }
 
 const MARKER = 'RB'
 const META_RE = /Grssi(-?\d+)\/Gsnr(-?\d+)/
@@ -28,14 +25,14 @@ const NON_HEX_RE = /[^0-9a-fA-F]/g
 const MAX_BUFFER = 65536
 const KEEP_ON_OVERFLOW = 4096
 
-export class FrameDecoder {
+export class FrameDecoder implements StreamSplitter {
   private buf = ''
   /** Where the next status-token scan starts, so no token is emitted twice. */
   private tokenPos = 0
 
-  push(chunk: string): FramingEvent[] {
+  push(chunk: string): StreamEvent[] {
     this.buf += chunk
-    const events: FramingEvent[] = []
+    const events: StreamEvent[] = []
 
     TOKEN_RE.lastIndex = this.tokenPos
     for (let m; (m = TOKEN_RE.exec(this.buf)); ) {
@@ -68,7 +65,7 @@ export class FrameDecoder {
    * Emits the frame still waiting for its end, if its payload has arrived. For
    * when the stream has gone quiet or closed, so nothing more of it is coming.
    */
-  flush(): FramingEvent[] {
+  flush(): StreamEvent[] {
     const start = this.buf.indexOf(MARKER)
     if (start === -1) return []
     const frame = parseFrame(this.buf.slice(start))
@@ -85,7 +82,7 @@ export class FrameDecoder {
 }
 
 /** Parses `RB<hex>|<meta>`; null if there is no `|` or the payload is too short. */
-function parseFrame(chunk: string): FramingEvent | null {
+function parseFrame(chunk: string): StreamEvent | null {
   const bar = chunk.indexOf('|')
   if (bar === -1) return null
 

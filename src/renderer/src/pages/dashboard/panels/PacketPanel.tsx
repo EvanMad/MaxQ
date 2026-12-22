@@ -1,16 +1,15 @@
-import { FIELD_DISPLAY } from '@shared/packet'
 import { Panel } from '@/components/ui/Panel'
 import type { ParsedFrame } from '@/state/telemetry'
 
 /** Every field of the newest packet. */
 export function PacketPanel({ frames }: { frames: readonly ParsedFrame[] }) {
   const latest = frames.at(-1)
-  const rows: [string, string][] = latest
+  const rows: (readonly [string, string])[] = latest
     ? [
         ['Received', `${latest.timestamp} UTC`],
-        ['RSSI', latest.rssi == null ? '—' : `${latest.rssi} dBm`],
-        ['SNR', latest.snr == null ? '—' : `${latest.snr} dB`],
-        ...FIELD_DISPLAY.map(f => [f.label, f.render(latest.packet)] as [string, string]),
+        ['RSSI', latest.values.rssi == null ? '—' : `${latest.values.rssi} dBm`],
+        ['SNR', latest.values.snr == null ? '—' : `${latest.values.snr} dB`],
+        ...latest.driver.details(latest),
       ]
     : []
 

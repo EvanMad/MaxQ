@@ -12,7 +12,7 @@ Public surface (import these in main.py / GUI):
     FIELD_ORDER, CSV_HEADER, DEFAULT_PORT, DEFAULT_BAUD, START_COMMAND, DATA_DIR
     DEMO_RAW  (bytes fixture for offline testing)
 
-The Electron app's equivalent is src/shared/packet.ts (PACKET_FIELDS); keep the
+The Electron app's equivalent is src/shared/drivers/reperix/packet.ts (PACKET_FIELDS); keep the
 two layouts in step when a field changes.
 
 Callbacks used by process_buffer / SerialSession:

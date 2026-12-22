@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FIELD_DISPLAY, PACKET_FIELDS, PAYLOAD_MIN_BYTES, decodePayload, flightState, hexToBytes } from './packet'
+import { hexToBytes } from '../../hex'
+import { FIELD_DISPLAY, PACKET_FIELDS, PAYLOAD_MIN_BYTES, decodePayload, flightState } from './packet'
 
 // Expected values come from decode_payload() in parser.py, an independent implementation.
 const STANDBY_HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'

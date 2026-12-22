@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { FRAME_HISTORY_LIMIT, type FrameRow } from '@shared/ipc'
-import type { Position } from '@shared/device'
-import { decodePayload, hexToBytes, type Packet } from '@shared/packet'
-import { reperixPosition } from '@shared/reperix'
+import { DEFAULT_DRIVER, type Driver, type Telemetry } from '@shared/drivers'
+import { hexToBytes } from '@shared/hex'
 
 /**
  * The renderer's one copy of telemetry: the active flight's recent frames,
@@ -15,14 +14,11 @@ import { reperixPosition } from '@shared/reperix'
 /** How many frames the renderer keeps. Pages that show fewer take the newest. */
 export const HISTORY_LIMIT = FRAME_HISTORY_LIMIT
 
-export interface ParsedFrame {
+/** A frame, decoded. Its `values` include the signal strength it was received with. */
+export interface ParsedFrame extends Telemetry {
   id: number
   timestamp: string
-  packet: Packet
-  /** Null when the tracker had no position to send. */
-  position: Position | null
-  rssi: number | null
-  snr: number | null
+  driver: Driver
   rawHex: string
 }
 
@@ -40,14 +36,13 @@ let generation = 0
 
 function toParsedFrame(row: FrameRow): ParsedFrame | null {
   try {
-    const packet = decodePayload(hexToBytes(row.raw_hex))
+    const packet = DEFAULT_DRIVER.decode(hexToBytes(row.raw_hex))
     return {
+      ...packet,
+      values: { ...packet.values, rssi: row.rssi, snr: row.snr },
       id: row.id,
       timestamp: row.ts,
-      packet,
-      position: reperixPosition(packet),
-      rssi: row.rssi,
-      snr: row.snr,
+      driver: DEFAULT_DRIVER,
       rawHex: row.raw_hex,
     }
   } catch {

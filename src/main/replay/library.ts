@@ -1,8 +1,8 @@
 import { readdir, stat } from 'fs/promises'
 import { extname, join, resolve } from 'path'
+import { DEFAULT_DRIVER } from '@shared/drivers'
+import { hexToBytes } from '@shared/hex'
 import { RECORDING_EXTENSION, type FrameRow, type RecordingInfo, type RecordingSummary } from '@shared/ipc'
-import { decodePayload, hexToBytes } from '@shared/packet'
-import { reperixPosition } from '@shared/reperix'
 import { readRpd } from '../rpd/format'
 import { SESSION_GAP_MS, playbackOffsets, timeOfDayMs } from './timeline'
 
@@ -24,9 +24,10 @@ export function summarize(frames: readonly FrameRow[], offsets: readonly number[
       if (prev !== null && (t < prev || t - prev > SESSION_GAP_MS)) sessions++
       prev = t
     }
-    const p = decodePayload(hexToBytes(f.raw_hex))
-    if (peakAltitude === null || p.altitude > peakAltitude) peakAltitude = p.altitude
-    if (reperixPosition(p)) gpsFrames++
+    const { values, position } = DEFAULT_DRIVER.decode(hexToBytes(f.raw_hex))
+    const altitude = values.altitude ?? null
+    if (altitude !== null && (peakAltitude === null || altitude > peakAltitude)) peakAltitude = altitude
+    if (position) gpsFrames++
   }
 
   return {

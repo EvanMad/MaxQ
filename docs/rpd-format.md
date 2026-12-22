@@ -78,7 +78,7 @@ come from the `Grssi…/Gsnr…` suffix, or are `NULL` if it was missing.
 The payload's layout (which bytes are altitude, GPS position and so on) is the
 Reperix telemetry protocol, defined by the radio firmware. This format stores
 the payload as received and doesn't interpret it, so a firmware change doesn't
-change the format. The app decodes payloads with `src/shared/packet.ts`, which
+change the format. The app decodes payloads with `src/shared/drivers/reperix/packet.ts`, which
 follows that protocol. The app only writes payloads of at least 40 bytes.
 
 Readers should skip, not fail on, rows whose `raw_hex` is not an even number of

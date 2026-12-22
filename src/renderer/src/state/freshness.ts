@@ -1,5 +1,4 @@
-import type { LinkTiming } from '@shared/device'
-import { REPERIX_LINK } from '@shared/reperix'
+import type { LinkTiming } from '@shared/drivers'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useReplay } from './replay'
 import { msSince, useFrames, useLastReceived } from './telemetry'
@@ -42,11 +41,12 @@ export function useFreshnessClock(): Freshness {
   }, [ticking])
 
   if (!newest) return NONE
+  const timing = newest.driver.link
   if (replaying) {
     // Frames arrive ahead of the state that counts them; until it does, the newest has only just come.
     const ageMs = replay.frameTime === newest.timestamp ? replay.silenceMs : 0
-    return { level: linkLevel(ageMs, REPERIX_LINK), ageMs, since: ts => msSince(ts, newest.timestamp) + ageMs }
+    return { level: linkLevel(ageMs, timing), ageMs, since: ts => msSince(ts, newest.timestamp) + ageMs }
   }
   const ageMs = lastReceived === null ? null : Math.max(0, Date.now() - lastReceived)
-  return { level: ageMs === null ? 'live' : linkLevel(ageMs, REPERIX_LINK), ageMs, since: ts => msSince(ts) }
+  return { level: ageMs === null ? 'live' : linkLevel(ageMs, timing), ageMs, since: ts => msSince(ts) }
 }

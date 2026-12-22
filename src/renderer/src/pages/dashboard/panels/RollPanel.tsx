@@ -13,16 +13,16 @@ const TICKS = [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]
 
 /** An artificial horizon: the sky and ground turn with the roll; the aircraft symbol stays level. */
 export function RollPanel({ frames }: { frames: readonly ParsedFrame[] }) {
-  const latest = frames.at(-1)?.packet
-  const roll = latest?.roll ?? 0
+  const sent = frames.at(-1)?.values.roll ?? null
+  const roll = sent ?? 0
   const clipId = useSvgId()
 
   return (
-    <Panel title="Roll" aside={latest && (Math.abs(roll) < 5 ? 'level' : roll > 0 ? 'right' : 'left')}>
+    <Panel title="Roll" aside={sent !== null && (Math.abs(roll) < 5 ? 'level' : roll > 0 ? 'right' : 'left')}>
       <DialLayout
-        value={latest ? `${roll > 0 ? '+' : ''}${roll}°` : '—'}
+        value={sent !== null ? `${roll > 0 ? '+' : ''}${roll}°` : '—'}
         dial={
-          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={cn('h-full w-full', !latest && 'opacity-40')}>
+          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={cn('h-full w-full', sent === null && 'opacity-40')}>
             <defs>
               <clipPath id={clipId}>
                 <circle cx={C} cy={C} r={R} />

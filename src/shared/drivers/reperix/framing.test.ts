@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FrameDecoder, type FramingEvent } from './framing'
+import type { StreamEvent } from '../driver'
+import { FrameDecoder } from './framing'
 
 // The sample capture parser.py ships as DEMO_RAW.
 const DEMO =
@@ -10,13 +11,13 @@ const DEMO =
   'RB230200010042C2060000000000000000000000000000000000007F006100010000A60F000041000041000000|Grssi-106/Gsnr-2          ' +
   'RB230200010042C2060000000000000000000000000000000000007F006100010000A60F000041000041000000|Grssi-106/Gsnr-2          '
 
-const frames = (evs: FramingEvent[]) => evs.filter(e => e.kind === 'frame')
-const statuses = (evs: FramingEvent[]) => evs.flatMap(e => (e.kind === 'status' ? [e.token] : []))
+const frames = (evs: StreamEvent[]) => evs.filter(e => e.kind === 'frame')
+const statuses = (evs: StreamEvent[]) => evs.flatMap(e => (e.kind === 'status' ? [e.token] : []))
 
 /** Feeds `text` in pieces of the given sizes, cycling through them. */
-function feed(text: string, sizes: number[]): FramingEvent[] {
+function feed(text: string, sizes: number[]): StreamEvent[] {
   const d = new FrameDecoder()
-  const out: FramingEvent[] = []
+  const out: StreamEvent[] = []
   for (let i = 0, k = 0; i < text.length; k++) {
     const n = sizes[k % sizes.length]
     out.push(...d.push(text.slice(i, i + n)))

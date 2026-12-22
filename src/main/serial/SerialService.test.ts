@@ -21,6 +21,7 @@ class FakePort extends EventEmitter {
 }
 vi.mock('serialport', () => ({ SerialPort: FakePort }))
 const { SerialService } = await import('./SerialService')
+const { reperix } = await import('@shared/drivers/reperix')
 
 const HEX = '00'.repeat(40)
 /** A whole frame with nothing after it to show that its SNR is complete. */
@@ -28,7 +29,7 @@ const UNENDED = Buffer.from(`RB${HEX}|Grssi-102/Gsnr-12`)
 
 describe('SerialService', () => {
   const log: string[] = []
-  const service = new SerialService({
+  const service = new SerialService(reperix, {
     onFrame: (_hex, rssi, snr) => log.push(`frame ${rssi}/${snr}`),
     onStatus: token => log.push(token),
     onError: message => log.push(message),

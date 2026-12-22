@@ -1,6 +1,6 @@
 /**
  * Reperix telemetry packet layout: the single source of truth for decoding
- * and displaying a payload. Shared by the main process and the renderer.
+ * and displaying a payload.
  *
  * To add a field, add one entry to PACKET_FIELDS: the decoder, the Packet type
  * and the Debug page's field list all follow from it.
@@ -111,14 +111,6 @@ export const FIELD_DISPLAY: readonly { key: keyof Packet; label: string; render:
 ]
 
 const asciiDecoder = new TextDecoder('ascii')
-
-export function hexToBytes(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length >> 1)
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-  }
-  return bytes
-}
 
 export function decodePayload(payload: Uint8Array): Packet {
   if (payload.length < PAYLOAD_MIN_BYTES) {

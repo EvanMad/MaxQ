@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import type { ParsedFrame } from '@/state/telemetry'
 import type { Size } from '../layout'
-import { SERIES, WINDOWS, formatValue, latestValue, seriesByKey, type Series } from '../series'
+import { SERIES, WINDOWS, formatValue, latestValue, seriesByKey, valueOf, type Series } from '../series'
 import { SeriesPanel } from './SeriesPanel'
 import { ValuePanel } from './ValuePanel'
 import { StagePanel } from './StagePanel'
@@ -63,7 +63,7 @@ export const PANEL_TYPES = {
       const latest = frames.at(-1)
       return (
         <SeriesPanel frames={frames} series={altitude} seconds={Number(c.window)}
-          aside={latest && `AGL ${formatValue(agl, agl.get(latest))} m · Max ${formatValue(maxAltitude, peakSoFar(maxAltitude, altitude, frames))} m`} />
+          aside={latest && `AGL ${formatValue(agl, valueOf(agl, latest))} m · Max ${formatValue(maxAltitude, peakSoFar(maxAltitude, altitude, frames))} m`} />
       )
     },
   },
@@ -73,7 +73,7 @@ export const PANEL_TYPES = {
       const latest = frames.at(-1)
       return (
         <SeriesPanel frames={frames} series={speed} seconds={Number(c.window)}
-          aside={latest && `${formatValue(accel, accel.get(latest))} m/s² · Max ${formatValue(maxSpeed, peakSoFar(maxSpeed, speed, frames))} m/s`} />
+          aside={latest && `${formatValue(accel, valueOf(accel, latest))} m/s² · Max ${formatValue(maxSpeed, peakSoFar(maxSpeed, speed, frames))} m/s`} />
       )
     },
   },

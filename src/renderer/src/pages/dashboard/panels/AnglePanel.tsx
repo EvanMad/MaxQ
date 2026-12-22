@@ -21,16 +21,16 @@ function tiltColor(deg: number): string {
 
 /** The rocket's angle, 0–180°: 90° points straight up, 0° left and 180° right. */
 export function AnglePanel({ frames }: { frames: readonly ParsedFrame[] }) {
-  const latest = frames.at(-1)?.packet
-  const deg = latest ? latest.angle : UPRIGHT
+  const angle = frames.at(-1)?.values.angle ?? null
+  const deg = angle ?? UPRIGHT
   const color = tiltColor(deg)
 
   return (
     <Panel title="Angle">
       <DialLayout
-        value={latest ? `${deg}°` : '—'}
+        value={angle !== null ? `${deg}°` : '—'}
         dial={
-          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={cn('h-full w-full', !latest && 'opacity-40')}>
+          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={cn('h-full w-full', angle === null && 'opacity-40')}>
             {/* Outer ring */}
             <circle cx={C} cy={C} r={R} fill="none" className="stroke-border" strokeWidth="1" />
 

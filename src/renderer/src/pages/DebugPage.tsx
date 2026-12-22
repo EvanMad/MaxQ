@@ -1,5 +1,4 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FIELD_DISPLAY } from '@shared/packet'
 import { useConnection } from '@/context/ConnectionContext'
 import { useFrames, type ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
@@ -88,11 +87,11 @@ const PacketRow = memo(function PacketRow({
     >
       <div className="flex items-baseline justify-between">
         <span className="font-mono text-xs text-muted-foreground">{f.timestamp}</span>
-        {f.rssi != null && <span className="text-[10px] text-muted-foreground">{f.rssi} dBm</span>}
+        {f.values.rssi != null && <span className="text-[10px] text-muted-foreground">{f.values.rssi} dBm</span>}
       </div>
       <div className="mt-0.5 flex items-baseline justify-between">
-        <span className="text-xs font-medium">UID {f.packet.uid}</span>
-        <span className="text-[10px] text-muted-foreground">{f.packet.gpsSats} sats</span>
+        <span className="text-xs font-medium">UID {f.unitId ?? '—'}</span>
+        {f.values.sats != null && <span className="text-[10px] text-muted-foreground">{f.values.sats} sats</span>}
       </div>
     </button>
   )
@@ -103,17 +102,17 @@ function PacketDetail({ frame }: { frame: ParsedFrame }) {
     <div className="p-5">
       <div className="mb-4 flex gap-4 text-sm">
         <span className="text-muted-foreground">RSSI</span>
-        <span className="font-mono font-medium">{frame.rssi != null ? `${frame.rssi} dBm` : '—'}</span>
+        <span className="font-mono font-medium">{frame.values.rssi != null ? `${frame.values.rssi} dBm` : '—'}</span>
         <span className="text-muted-foreground">SNR</span>
-        <span className="font-mono font-medium">{frame.snr != null ? `${frame.snr} dB` : '—'}</span>
+        <span className="font-mono font-medium">{frame.values.snr != null ? `${frame.values.snr} dB` : '—'}</span>
         <span className="ml-auto font-mono text-xs text-muted-foreground">{frame.timestamp}</span>
       </div>
 
       <div className="mb-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
-        {FIELD_DISPLAY.map(({ key, label, render }) => (
-          <div key={key} className="contents">
+        {frame.driver.details(frame).map(([label, value]) => (
+          <div key={label} className="contents">
             <span className="text-xs text-muted-foreground">{label}</span>
-            <span className="font-mono text-xs">{render(frame.packet)}</span>
+            <span className="font-mono text-xs">{value}</span>
           </div>
         ))}
       </div>
