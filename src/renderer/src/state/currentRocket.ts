@@ -2,41 +2,51 @@ import { useMemo } from 'react'
 import { DEFAULT_BAUD, FIRST_ROCKET, rocketOf, type Device, type FlightSource, type Rocket, type RocketRef } from '@shared/device'
 import { useFlight } from './flight'
 import { useReplay } from './replay'
-import { useRockets, useSelectedRocket } from './rockets'
+import { useRockets, useSelection } from './rockets'
 import { useTelemetry, useTelemetrySource, withDevices, type DeviceData } from './telemetry'
 
-/** The rocket whose views are shown: the one flying or replayed or, with neither, the one selected. */
+/** Stands for the rocket of the recording replayed, when it isn't set up here. */
+export const RECORDING = 'recording'
+
+/** The rocket whose pages are open. */
 export interface CurrentRocket {
   rocket: RocketRef & { devices: readonly Device[] }
-  /** It is only known from a recording: made elsewhere, say, or since removed. */
+  /** It is only known from a recording: made elsewhere, say, or since removed. Its id is `RECORDING`. */
   fromRecording: boolean
   /** The flight on screen is its. */
   onScreen: boolean
 }
 
-/** `live`: there is a flight or a replay, not just what one left on screen. */
-export function currentRocket(
-  source: FlightSource | null,
-  live: boolean,
-  rockets: readonly Rocket[],
-  selected: Rocket | null,
-): CurrentRocket | null {
-  const flown = source && rocketOf(source, rockets)
-  if (source && live) {
-    return flown
-      ? { rocket: flown, fromRecording: false, onScreen: true }
-      : { rocket: { ...(source.rocket ?? { id: FIRST_ROCKET.id, name: source.devices[0].name }), devices: source.devices }, fromRecording: true, onScreen: true }
-  }
-  return selected && { rocket: selected, fromRecording: false, onScreen: flown?.id === selected.id }
+/** The rocket flying or being replayed. `live`: there is a flight or a replay, not just what one left on screen. */
+export function liveRocket(source: FlightSource | null, live: boolean, rockets: readonly Rocket[]): CurrentRocket | null {
+  if (!source || !live) return null
+  const flown = rocketOf(source, rockets)
+  return flown
+    ? { rocket: flown, fromRecording: false, onScreen: true }
+    : { rocket: { id: RECORDING, name: source.rocket?.name ?? source.devices[0].name, devices: source.devices }, fromRecording: true, onScreen: true }
 }
 
-export function useCurrentRocket(): CurrentRocket | null {
+/** `selected`: a rocket's id, or `RECORDING`, which gives way to the first rocket once the replay is closed. */
+export function currentRocket(source: FlightSource | null, live: CurrentRocket | null, rockets: readonly Rocket[], selected: string): CurrentRocket | null {
+  if (live && live.rocket.id === selected) return live
+  const rocket = rockets.find(r => r.id === selected) ?? rockets[0]
+  return rocket ? { rocket, fromRecording: false, onScreen: source !== null && rocketOf(source, rockets) === rocket } : null
+}
+
+export function useLiveRocket(): CurrentRocket | null {
   const source = useTelemetrySource()
   const flight = useFlight()
   const replay = useReplay()
   const rockets = useRockets()
-  const selected = useSelectedRocket()
   const live = flight !== null || replay.status !== 'empty'
+  return useMemo(() => liveRocket(source, live, rockets), [source, live, rockets])
+}
+
+export function useCurrentRocket(): CurrentRocket | null {
+  const source = useTelemetrySource()
+  const rockets = useRockets()
+  const live = useLiveRocket()
+  const selected = useSelection()
   return useMemo(() => currentRocket(source, live, rockets, selected), [source, live, rockets, selected])
 }
 
@@ -58,7 +68,8 @@ export function useRocketData(current: CurrentRocket | null) {
 }
 
 /** A rocket to set up here from what a recording says of it. */
-export function rocketFromRecording({ id, name, devices }: CurrentRocket['rocket'], rockets: readonly Rocket[]): Rocket {
+export function rocketFromRecording({ rocket, devices }: FlightSource, rockets: readonly Rocket[]): Rocket {
+  const { id, name } = rocket ?? { id: FIRST_ROCKET.id, name: devices[0].name }
   return {
     id: rockets.some(r => r.id === id) ? crypto.randomUUID() : id,
     name,

@@ -21,7 +21,7 @@ export interface PanelItem extends Item {
   device?: string
 }
 
-/** A view the user builds from panels. Listed in the sidebar, in order, while its rocket is the current one. */
+/** A view the user builds from panels. Listed in its rocket's sidebar, in order. */
 export interface Dashboard {
   id: string
   /** The id of its rocket. */

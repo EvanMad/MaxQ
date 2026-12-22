@@ -1,28 +1,37 @@
 import { useCallback, useState } from 'react'
-import { Download, Pencil, Plus, Trash2, type LucideIcon } from 'lucide-react'
+import { Pencil, Plus, Rocket as RocketIcon, type LucideIcon } from 'lucide-react'
+import type { Rocket } from '@shared/device'
 import { cn } from '@/lib/utils'
 import { useSetting } from '@/lib/settings'
 import { ContextMenu } from '@/components/ui/ContextMenu'
+import { SortableList } from '@/components/ui/SortableList'
 import luraEmblem from '@/assets/brand/lura-emblem.png'
 import luraEmblemDark from '@/assets/brand/lura-emblem-dark.png'
 import { orderRoutes, type PageId } from '@/routes'
-import { PAGE_ICONS, dashboards, type Dashboard } from '@/pages/dashboard/store'
+import { RECORDING } from '@/state/currentRocket'
+import { saveRockets } from '@/state/rockets'
 
 interface SidebarProps {
-  pages: readonly Dashboard[]
-  /** The pages can't be changed, or added to. */
-  locked: boolean
+  rockets: readonly Rocket[]
+  /** The name of the rocket replayed, if it isn't set up here. */
+  recording: string | null
+  /** The id of the rocket in a flight or replay, and which. */
+  live: { id: string; as: 'flight' | 'replay' } | null
+  /** The rocket whose page is open; null on a fixed page. */
+  activeRocket: string | null
   activePage: PageId
   onNavigate: (page: PageId) => void
-  onNewPage: () => void
-  onEditPage: (id: string) => void
-  onDeletePage: (id: string) => void
+  onOpenRocket: (id: string) => void
+  onEditRocket: (id: string) => void
+  onNewRocket: () => void
 }
 
-function NavButton({ icon: Icon, label, active, onClick, onContextMenu }: {
+function NavButton({ icon: Icon, label, active, live, dashed, onClick, onContextMenu }: {
   icon: LucideIcon
   label: string
   active: boolean
+  live?: 'flight' | 'replay'
+  dashed?: boolean
   onClick: () => void
   onContextMenu?: (e: React.MouseEvent) => void
 }) {
@@ -31,8 +40,10 @@ function NavButton({ icon: Icon, label, active, onClick, onContextMenu }: {
       onClick={onClick}
       onContextMenu={onContextMenu}
       title={label}
+      aria-current={active || undefined}
       className={cn(
-        'flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-xs transition-colors',
+        'relative flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-xs transition-colors',
+        dashed && 'border border-dashed border-sidebar-foreground/40',
         active
           ? 'bg-sidebar-accent text-sidebar-accent-foreground'
           : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -40,75 +51,17 @@ function NavButton({ icon: Icon, label, active, onClick, onContextMenu }: {
     >
       <Icon className="h-5 w-5" />
       <span className="w-full truncate px-0.5 text-center text-[10px] leading-none">{label}</span>
+      {live === 'flight' && <span aria-label="Flying" className="absolute right-1.5 top-1 h-2 w-2 animate-pulse rounded-full border-2 border-sidebar bg-red-500 box-content" />}
+      {live === 'replay' && <span aria-label="Replaying" className="absolute right-1.5 top-1 h-2 w-2 rounded-full border-2 border-sidebar bg-blue-500 box-content" />}
     </button>
   )
 }
 
-/**
- * Items that can be dragged into a new order. Each list only takes drops of
- * its own items, so items never move between lists.
- */
-function SortableList<T extends { id: string }>({
-  items,
-  onMove,
-  locked = false,
-  children,
-}: {
-  items: readonly T[]
-  /** Called with the item's new index once dropped. */
-  onMove: (id: string, index: number) => void
-  locked?: boolean
-  children: (item: T) => React.ReactNode
-}) {
-  const [dragging, setDragging] = useState<string | null>(null)
-  /** Where the item would land: before the item at this index (items.length for the end). */
-  const [dropAt, setDropAt] = useState<number | null>(null)
-
-  function end() {
-    setDragging(null)
-    setDropAt(null)
-  }
-
-  function drop() {
-    if (dragging && dropAt != null) {
-      const from = items.findIndex(i => i.id === dragging)
-      const to = from < dropAt ? dropAt - 1 : dropAt
-      if (to !== from) onMove(dragging, to)
-    }
-    end()
-  }
-
-  const marker = 'pointer-events-none absolute left-1 right-1 h-0.5 rounded bg-foreground/60'
-
-  return items.map((item, i) => (
-    <div
-      key={item.id}
-      draggable={!locked}
-      className={cn('relative', dragging === item.id && 'opacity-40')}
-      onDragStart={e => {
-        e.dataTransfer.effectAllowed = 'move'
-        setDragging(item.id)
-      }}
-      onDragEnd={end}
-      onDragOver={e => {
-        if (!dragging) return // another list's item
-        e.preventDefault()
-        const box = e.currentTarget.getBoundingClientRect()
-        setDropAt(e.clientY > box.top + box.height / 2 ? i + 1 : i)
-      }}
-      onDrop={drop}
-    >
-      {dragging && dropAt === i && <div className={cn(marker, '-top-[3px]')} />}
-      {children(item)}
-      {dragging && dropAt === items.length && i === items.length - 1 && <div className={cn(marker, '-bottom-[3px]')} />}
-    </div>
-  ))
-}
-
-export default function Sidebar({ pages, locked, activePage, onNavigate, onNewPage, onEditPage, onDeletePage }: SidebarProps) {
+/** The rockets, and the app's fixed pages below them. A rocket's own views are in the sidebar beside this (RocketSidebar). */
+export default function Sidebar({ rockets, recording, live, activeRocket, activePage, onNavigate, onOpenRocket, onEditRocket, onNewRocket }: SidebarProps) {
   const [order, setOrder] = useSetting('sidebarOrder')
   const routes = orderRoutes(order)
-  /** The user page whose right-click menu is open, and where. */
+  /** The rocket whose right-click menu is open, and where. */
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
 
@@ -118,6 +71,12 @@ export default function Sidebar({ pages, locked, activePage, onNavigate, onNewPa
     setOrder(ids)
   }
 
+  function moveRocket(id: string, index: number) {
+    const list = rockets.filter(r => r.id !== id)
+    list.splice(index, 0, rockets.find(r => r.id === id)!)
+    void saveRockets(list)
+  }
+
   return (
     <aside className="flex h-full w-16 flex-col items-center border-r border-sidebar-border bg-sidebar py-4">
       <div className="mb-4 flex h-10 w-10 shrink-0 items-center justify-center" title="LURA">
@@ -125,32 +84,33 @@ export default function Sidebar({ pages, locked, activePage, onNavigate, onNewPa
         <img src={luraEmblemDark} alt="LURA" draggable={false} className="hidden h-10 w-10 select-none dark:block" />
       </div>
 
-      <nav className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
-        <SortableList items={pages} onMove={dashboards.move} locked={locked}>
-          {p => (
+      <nav aria-label="Rockets" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
+        <SortableList items={rockets} onMove={moveRocket}>
+          {r => (
             <NavButton
-              icon={PAGE_ICONS[p.icon]}
-              label={p.name.trim() || 'Untitled'}
-              active={p.id === activePage}
-              onClick={() => onNavigate(p.id)}
+              icon={RocketIcon}
+              label={r.name}
+              active={r.id === activeRocket}
+              live={live?.id === r.id ? live.as : undefined}
+              onClick={() => onOpenRocket(r.id)}
               onContextMenu={e => {
                 e.preventDefault()
-                if (locked) return
-                setMenu({ id: p.id, x: e.clientX, y: e.clientY })
+                setMenu({ id: r.id, x: e.clientX, y: e.clientY })
               }}
             />
           )}
         </SortableList>
-        {!locked && (
-          <button
-            onClick={onNewPage}
-            title="New view"
-            aria-label="New view"
-            className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-sidebar-border text-muted-foreground transition-colors hover:border-sidebar-foreground/40 hover:text-sidebar-foreground"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+        {recording !== null && (
+          <NavButton icon={RocketIcon} label={recording} active={activeRocket === RECORDING} live="replay" dashed onClick={() => onOpenRocket(RECORDING)} />
         )}
+        <button
+          onClick={onNewRocket}
+          title="New rocket"
+          aria-label="New rocket"
+          className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
       </nav>
 
       <div className="flex flex-col items-center gap-1 border-t border-sidebar-border pt-3">
@@ -164,11 +124,7 @@ export default function Sidebar({ pages, locked, activePage, onNavigate, onNewPa
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}
-          items={[
-            { label: 'Edit', icon: Pencil, onSelect: () => onEditPage(menu.id) },
-            { label: 'Export…', icon: Download, onSelect: () => void dashboards.export(pages.filter(p => p.id === menu.id), pages.find(p => p.id === menu.id)?.name ?? '') },
-            { label: 'Delete', icon: Trash2, destructive: true, onSelect: () => onDeletePage(menu.id) },
-          ]}
+          items={[{ label: 'Edit', icon: Pencil, onSelect: () => onEditRocket(menu.id) }]}
         />
       )}
     </aside>

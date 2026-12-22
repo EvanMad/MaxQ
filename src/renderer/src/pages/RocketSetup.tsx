@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Copy, Plus, RefreshCw, Trash2, X } from 'lucide-react'
-import { DEFAULT_BAUD, DEVICE_NAME_MAX, ROCKET_NAME_MAX, type DeviceConfig, type PortInfo, type Rocket } from '@shared/device'
+import { Copy, Download, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { DEFAULT_BAUD, DEVICE_NAME_MAX, ROCKET_NAME_MAX, rocketOf, type DeviceConfig, type PortInfo, type Rocket } from '@shared/device'
 import { DRIVERS, driverById, driverSettings, type Driver } from '@shared/drivers'
 import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles, Dialog } from '@/components/ui/Dialog'
 import { BAUD_RATES } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { dashboards } from '@/pages/dashboard/store'
+import { dashboards, pagesLoadProblem, usePages } from '@/pages/dashboard/store'
 import { useFlight } from '@/state/flight'
-import { saveRockets, selectRocket, useLinks, useRockets, useSelectedRocket } from '@/state/rockets'
+import { saveRockets, useLinks, useRockets } from '@/state/rockets'
 
 const iconButton =
   'flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-background transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50'
+const heading = 'mb-3 text-xs font-medium uppercase tracking-widest text-muted-foreground'
 const textInput =
   'min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ring'
 
@@ -28,19 +29,22 @@ function newDevice(driver: Driver, devices: readonly DeviceConfig[]): DeviceConf
   return { id: crypto.randomUUID(), name, driver: driver.id, settings: driverSettings(driver, {}), port: '', usb: null, baud: DEFAULT_BAUD }
 }
 
-/** The rockets, the flight computers on each, and the radio each of those is received through. */
-export default function RocketsPage() {
+/** One rocket: its flight computers, the radio each is received through, and its views as files. */
+export default function RocketSetup({ rocket, onAdd, onRemoved }: {
+  rocket: Rocket
+  /** Adds another rocket; a copy also takes the views of the one it is of. Returns what went wrong. */
+  onAdd: (rocket: Rocket, copyOf?: Rocket) => Promise<string | null>
+  onRemoved: () => void
+}) {
   const rockets = useRockets()
-  const selected = useSelectedRocket()
+  const links = useLinks()
   const flight = useFlight()
+  const { devices } = rocket
+  const flying = flight !== null && rocketOf(flight, rockets) === rocket
   const [ports, setPorts] = useState<PortInfo[]>([])
   const [scanning, setScanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** The rocket shown in full; the selected one until another is opened, or '' for none. */
-  const [opened, setOpened] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
   const [removing, setRemoving] = useState<{ name: string; remove: () => void } | null>(null)
-  const open = opened ?? selected?.id
 
   const scan = useCallback(async () => {
     setScanning(true)
@@ -52,75 +56,74 @@ export default function RocketsPage() {
   }, [])
   useEffect(() => void scan(), [scan])
 
-  /** Returns whether it was saved. */
-  async function save(next: readonly Rocket[]): Promise<boolean> {
-    const problem = await saveRockets(next)
-    setError(problem)
-    return problem === null
-  }
-  const changed = (id: string, change: Partial<Rocket>) => rockets.map(r => (r.id === id ? { ...r, ...change } : r))
+  const change = async (next: Partial<Rocket>) => setError(await saveRockets(rockets.map(r => (r.id === rocket.id ? { ...r, ...next } : r))))
 
-  async function add(rocket: Rocket, copyOf?: Rocket) {
-    if (!(await save([...rockets, rocket]))) return
-    if (copyOf) dashboards.copyRocket(copyOf, rocket)
-    else dashboards.addRocket(rocket)
-    if (!flight) selectRocket(rocket.id)
-    setOpened(rocket.id)
+  async function duplicate() {
+    const copy = {
+      id: crypto.randomUUID(),
+      name: `${rocket.name} copy`.slice(0, ROCKET_NAME_MAX),
+      devices: devices.map(d => ({ ...d, id: crypto.randomUUID() })),
+    }
+    setError(await onAdd(copy, rocket))
   }
 
-  async function remove(id: string) {
-    if (await save(rockets.filter(r => r.id !== id))) dashboards.removeRocket(id)
+  async function remove() {
+    const problem = await saveRockets(rockets.filter(r => r.id !== rocket.id))
+    if (problem) return setError(problem)
+    dashboards.removeRocket(rocket.id)
+    onRemoved()
   }
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-2xl px-8 py-10">
-        <div className="mb-8 flex items-center gap-2">
-          <h1 className="flex-1 text-xl font-semibold tracking-tight">Rockets</h1>
-          <button onClick={scan} disabled={scanning} className={iconButton} aria-label="Scan ports" title="Scan ports">
-            <RefreshCw className={cn('h-4 w-4', scanning && 'animate-spin')} />
-          </button>
-          <button className={buttonStyles.outline} onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" /> New rocket
-          </button>
-        </div>
+      <div className="mx-auto max-w-2xl space-y-8 px-8 py-8">
+        <section>
+          <h2 className={heading}>Rocket</h2>
+          <div className="flex items-center gap-2">
+            <NameInput value={rocket.name} max={ROCKET_NAME_MAX} label="Rocket name" onChange={name => void change({ name })} />
+            <button onClick={() => void duplicate()} className={iconButton} aria-label={`Duplicate ${rocket.name}`} title="Duplicate">
+              <Copy className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => setRemoving({ name: rocket.name, remove: () => void remove() })}
+              disabled={flying}
+              className={iconButton}
+              aria-label={`Remove ${rocket.name}`}
+              title="Remove"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+          {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
+        </section>
 
-        {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
+        <section>
+          <div className="mb-3 flex items-center gap-2">
+            <h2 className={cn(heading, 'mb-0 flex-1')}>Devices</h2>
+            <button onClick={scan} disabled={scanning} className={iconButton} aria-label="Scan ports" title="Scan ports">
+              <RefreshCw className={cn('h-4 w-4', scanning && 'animate-spin')} />
+            </button>
+            <AddDevice onAdd={driver => void change({ devices: [...devices, newDevice(driver, devices)] })} />
+          </div>
+          <div className="space-y-4">
+            {devices.map(d => (
+              <DeviceCard
+                key={d.id}
+                device={d}
+                ports={ports}
+                inUse={flying && links.some(l => l.device === d.id && l.status !== 'off')}
+                onChange={next => void change({ devices: devices.map(o => (o.id === d.id ? { ...o, ...next } : o)) })}
+                onRemove={() => setRemoving({ name: d.name, remove: () => void change({ devices: devices.filter(o => o.id !== d.id) }) })}
+              />
+            ))}
+            {devices.length === 0 && (
+              <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No devices</p>
+            )}
+          </div>
+        </section>
 
-        <div className="space-y-4">
-          {rockets.map(r => (
-            <RocketCard
-              key={r.id}
-              rocket={r}
-              ports={ports}
-              open={open === r.id}
-              onToggle={() => setOpened(open === r.id ? '' : r.id)}
-              onChange={change => void save(changed(r.id, change))}
-              onDuplicate={() =>
-                void add(
-                  {
-                    id: crypto.randomUUID(),
-                    name: `${r.name} copy`.slice(0, ROCKET_NAME_MAX),
-                    devices: r.devices.map(d => ({ ...d, id: crypto.randomUUID() })),
-                  },
-                  r,
-                )
-              }
-              onRemove={() => setRemoving({ name: r.name, remove: () => void remove(r.id) })}
-              onRemoveDevice={d =>
-                setRemoving({ name: d.name, remove: () => void save(changed(r.id, { devices: r.devices.filter(o => o.id !== d.id) })) })
-              }
-            />
-          ))}
-          {rockets.length === 0 && (
-            <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              No rockets
-            </p>
-          )}
-        </div>
+        <ViewFiles rocket={rocket} />
       </div>
-
-      {creating && <NewRocketDialog onClose={() => setCreating(false)} onCreate={rocket => void add(rocket)} />}
 
       <Dialog open={!!removing} onClose={() => setRemoving(null)} title={`Remove “${removing?.name}”?`}>
         <div className="flex justify-end gap-2">
@@ -140,7 +143,7 @@ export default function RocketsPage() {
   )
 }
 
-function NewRocketDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (rocket: Rocket) => void }) {
+export function NewRocketDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (rocket: Rocket) => void }) {
   const [name, setName] = useState('')
   const [devices, setDevices] = useState<readonly DeviceConfig[]>([])
 
@@ -184,56 +187,6 @@ function NewRocketDialog({ onClose, onCreate }: { onClose: () => void; onCreate:
         </div>
       </form>
     </Dialog>
-  )
-}
-
-function RocketCard({ rocket, ports, open, onToggle, onChange, onDuplicate, onRemove, onRemoveDevice }: {
-  rocket: Rocket
-  ports: readonly PortInfo[]
-  open: boolean
-  onToggle: () => void
-  onChange: (change: Partial<Rocket>) => void
-  onDuplicate: () => void
-  onRemove: () => void
-  onRemoveDevice: (device: DeviceConfig) => void
-}) {
-  const links = useLinks()
-  const flight = useFlight()
-  const { devices } = rocket
-  const flying = flight?.rocket?.id === rocket.id || (flight !== null && links.some(l => devices.some(d => d.id === l.device)))
-
-  return (
-    <section className="rounded-lg border border-border bg-card" aria-label={rocket.name}>
-      <button className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={onToggle} aria-expanded={open}>
-        <ChevronRight className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
-        <span className="truncate text-sm font-semibold">{rocket.name}</span>
-        <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{devices.map(d => d.name).join(' · ')}</span>
-      </button>
-      {open && (
-        <div className="space-y-4 border-t border-border p-4">
-          <div className="flex items-center gap-2">
-            <NameInput value={rocket.name} max={ROCKET_NAME_MAX} label="Rocket name" onChange={name => onChange({ name })} />
-            <button onClick={onDuplicate} className={iconButton} aria-label={`Duplicate ${rocket.name}`} title="Duplicate">
-              <Copy className="h-4 w-4" />
-            </button>
-            <button onClick={onRemove} disabled={flying} className={iconButton} aria-label={`Remove ${rocket.name}`} title="Remove">
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-          {devices.map(d => (
-            <DeviceCard
-              key={d.id}
-              device={d}
-              ports={ports}
-              inUse={flying && links.some(l => l.device === d.id && l.status !== 'off')}
-              onChange={change => onChange({ devices: devices.map(o => (o.id === d.id ? { ...o, ...change } : o)) })}
-              onRemove={() => onRemoveDevice(d)}
-            />
-          ))}
-          <AddDevice onAdd={driver => onChange({ devices: [...devices, newDevice(driver, devices)] })} />
-        </div>
-      )}
-    </section>
   )
 }
 
@@ -326,7 +279,7 @@ function DeviceCard({ device, ports, inUse, onChange, onRemove }: {
   }
 
   return (
-    <section className="rounded-lg border border-border px-4 py-4" aria-label={device.name}>
+    <section className="rounded-lg border border-border bg-card px-4 py-4" aria-label={device.name}>
       <p className="mb-2 text-xs font-medium uppercase tracking-widest text-muted-foreground">{driver.name}</p>
       <div className="mb-4 flex items-center gap-2">
         <NameInput value={device.name} max={DEVICE_NAME_MAX} label="Name" onChange={name => onChange({ name })} />
@@ -377,5 +330,46 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="mb-1.5 block text-xs text-muted-foreground">{label}</span>
       {children}
     </label>
+  )
+}
+
+/** The rocket's views to and from layout files, e.g. to back them up or share a layout. */
+function ViewFiles({ rocket }: { rocket: Rocket }) {
+  const pages = usePages(rocket.id)
+  const [notice, setNotice] = useState<string | null>(pagesLoadProblem())
+
+  async function exportAll() {
+    const res = await dashboards.export(pages, `${rocket.name} views`)
+    if (res.ok) setNotice(`Saved ${res.path.split(/[\\/]/).pop()}`)
+    else if (res.error) setNotice(res.error)
+  }
+
+  async function importFile() {
+    const res = await window.api.layouts.import()
+    if (!res.ok) {
+      if (res.error) setNotice(res.error)
+      return
+    }
+    const n = dashboards.import(res.pages, rocket.id)
+    setNotice(n === 0 ? `No views in ${res.file}` : `Added ${n} view${n === 1 ? '' : 's'}`)
+  }
+
+  return (
+    <section>
+      <h2 className={heading}>Views</h2>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+        <p className="min-w-0 truncate text-sm text-muted-foreground" title={notice ?? undefined}>
+          {notice ?? `${pages.length} view${pages.length === 1 ? '' : 's'}`}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <button className={buttonStyles.outline} onClick={importFile}>
+            <Upload className="h-4 w-4" /> Import…
+          </button>
+          <button className={buttonStyles.outline} onClick={exportAll} disabled={pages.length === 0}>
+            <Download className="h-4 w-4" /> Export…
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }

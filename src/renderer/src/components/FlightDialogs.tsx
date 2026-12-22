@@ -4,7 +4,7 @@ import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles, Dialog } from '@/components/ui/Dialog'
 import { cn } from '@/lib/utils'
 import { closeStartFlightDialog, useFlight, useStartFlightDialogOpen } from '@/state/flight'
-import { selectRocket, useRockets, useSelectedRocket } from '@/state/rockets'
+import { useRockets, useSelectedRocket } from '@/state/rockets'
 
 const label = 'mb-1.5 block text-xs font-medium text-muted-foreground'
 const input =
@@ -14,7 +14,10 @@ const input =
 export function StartFlightDialog() {
   const open = useStartFlightDialogOpen()
   const rockets = useRockets()
-  const rocket = useSelectedRocket()
+  const selected = useSelectedRocket()
+  /** Another than the one selected. */
+  const [picked, setPicked] = useState<string | null>(null)
+  const rocket = rockets.find(r => r.id === picked) ?? selected
   /** Devices not flying this time. */
   const [left, setLeft] = useState<readonly string[]>([])
   const flying = (rocket?.devices ?? []).filter(d => !left.includes(d.id))
@@ -32,6 +35,7 @@ export function StartFlightDialog() {
     setLocation('')
     setNotes('')
     setLeft([])
+    setPicked(null)
     setError(null)
     requestAnimationFrame(() => nameRef.current?.focus())
   }, [open])
@@ -69,7 +73,8 @@ export function StartFlightDialog() {
             id="flight-rocket"
             value={rocket?.id ?? ''}
             options={rockets.map(r => ({ value: r.id, label: r.name }))}
-            onChange={selectRocket}
+            onChange={setPicked}
+            typeable={false}
           />
           <ul className="mt-2 divide-y divide-border rounded-md border border-border text-sm">
             {rocket?.devices.map(d => (

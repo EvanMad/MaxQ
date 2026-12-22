@@ -1,10 +1,10 @@
 # Layout files
 
-The user's views (the sidebar pages built from panels) are stored as JSON, where they are
+The user's views (listed in a rocket's sidebar, built from panels) are stored as JSON, where they are
 called pages. Each belongs to one rocket.
 The app keeps its own copy in `layouts.json` in Electron's user data folder
-(`~/Library/Application Support/<app>/` on macOS). Settings → Views exports and
-imports the same format, for the rocket selected, and a view's right-click menu exports it alone.
+(`~/Library/Application Support/<app>/` on macOS). A rocket's Setup exports and
+imports the same format, and a view's right-click menu exports it alone.
 
 ## File
 
@@ -31,9 +31,9 @@ imports the same format, for the rocket selected, and a view's right-click menu 
 |---|---|
 | `format` | Always `reperix-layouts`. Anything else is refused. |
 | `version` | Format version, an integer. This document describes 1. A file with a higher version is refused, with "needs a newer version of the app". |
-| `pages` | In sidebar order. |
+| `pages` | In order. |
 | `page.id` | Any unique string. Imported pages always get new ids. |
-| `page.rocket` | The id of its rocket, from `rockets.json`. Left out before there were rockets, which means the first, `reperix`. Imported pages go to the rocket selected. |
+| `page.rocket` | The id of its rocket, from `rockets.json`. Left out before there were rockets, which means the first, `reperix`. Imported pages go to the rocket they are imported in. |
 | `page.name` | Up to 24 characters. Blank becomes "Untitled". |
 | `page.icon` | A key of `PAGE_ICONS` (`src/renderer/src/pages/dashboard/pageData.ts`), e.g. `radio`, `map`, `gauge`. Unknown icons become `dashboard`. |
 | `panel.kind` | A key of `PANEL_TYPES` (`src/renderer/src/pages/dashboard/panels/index.tsx`), e.g. `altitude`, `chart`, `map`. |

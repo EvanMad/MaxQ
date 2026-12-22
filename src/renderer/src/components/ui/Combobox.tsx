@@ -11,11 +11,12 @@ const LIST_MAX_HEIGHT = 240
 const GAP = 4
 
 /**
- * A drop-down that can also be typed into, used for every choice in the app.
+ * A drop-down that can also be typed into, used for every choice in the app but
+ * those with only a few fixed ones (`typeable={false}`).
  * Typing narrows the list. With `parse`, values that aren't in the list are
  * taken too; otherwise text that matches nothing goes back to the last choice.
  */
-export function Combobox({ value, options, onChange, parse, format = v => v, id, label, placeholder, disabled, className }: {
+export function Combobox({ value, options, onChange, parse, format = v => v, id, label, placeholder, typeable = true, disabled, className }: {
   value: string
   options: readonly ComboboxOption[]
   onChange: (value: string) => void
@@ -27,6 +28,7 @@ export function Combobox({ value, options, onChange, parse, format = v => v, id,
   /** Names it where there is no visible label. */
   label?: string
   placeholder?: string
+  typeable?: boolean
   disabled?: boolean
   className?: string
 }) {
@@ -98,7 +100,10 @@ export function Combobox({ value, options, onChange, parse, format = v => v, id,
   }, [active])
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!typeable && !open && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault()
+      show()
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (!open) return show()
       if (shown.length === 0) return
@@ -134,8 +139,8 @@ export function Combobox({ value, options, onChange, parse, format = v => v, id,
           show()
         }}
         onClick={e => {
-          if (open) return
-          e.currentTarget.select()
+          if (open) return typeable ? undefined : close()
+          if (typeable) e.currentTarget.select()
           show()
         }}
         onKeyDown={onKeyDown}
@@ -145,10 +150,14 @@ export function Combobox({ value, options, onChange, parse, format = v => v, id,
           else pick(next)
         }}
         placeholder={placeholder}
+        readOnly={!typeable}
         disabled={disabled}
         autoComplete="off"
         spellCheck={false}
-        className="w-full rounded-md border border-input bg-background py-2 pl-3 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+        className={cn(
+          'w-full rounded-md border border-input bg-background py-2 pl-3 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50',
+          !typeable && 'cursor-default select-none',
+        )}
       />
       <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       {listed && (

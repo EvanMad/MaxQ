@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react'
-import { History, Pause, Play, Plus, Square, X } from 'lucide-react'
+import { History, Pause, Play, Square, X } from 'lucide-react'
 import type { Device } from '@shared/device'
 import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
-import { Combobox } from '@/components/ui/Combobox'
 import { EndFlightDialog } from '@/components/FlightDialogs'
 import type { FlightInfo } from '@shared/ipc'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
 import { NO_PACKETS, useFreshnessClock, worstLevel, type Freshness } from '@/state/freshness'
 import { formatDuration, useReplay } from '@/state/replay'
-import { rocketFromRecording, useCurrentRocket } from '@/state/currentRocket'
-import { saveRockets, selectRocket, useRockets, useSelectedRocket } from '@/state/rockets'
-import { dashboards } from '@/pages/dashboard/store'
+import { useSelectedRocket } from '@/state/rockets'
 import { useTelemetry } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
@@ -60,24 +57,12 @@ export default function StatusBar() {
 }
 
 function IdleStatus() {
-  const rockets = useRockets()
   const rocket = useSelectedRocket()
   return (
     <>
       <span className="h-2 w-2 rounded-full bg-muted-foreground/30" />
       <span className="text-xs text-muted-foreground">No active flight</span>
       <div className="flex-1" />
-      {rockets.length > 1 ? (
-        <Combobox
-          className="w-44 [&_input]:py-1 [&_input]:text-xs"
-          label="Rocket"
-          value={rocket!.id}
-          options={rockets.map(r => ({ value: r.id, label: r.name }))}
-          onChange={selectRocket}
-        />
-      ) : (
-        <span className="max-w-[16rem] truncate text-xs text-muted-foreground">{rocket?.name}</span>
-      )}
       <button
         onClick={openStartFlightDialog}
         disabled={!rocket}
@@ -149,27 +134,8 @@ function ReplayStatus({ name, freshness }: { name: string | null; freshness: Fre
         <DeviceSignal key={device.id} device={device} freshness={freshness.get(device.id) ?? NO_PACKETS} replay />
       ))}
       <div className="flex-1" />
-      <AddRocketButton />
       <ReplayControls />
     </>
-  )
-}
-
-/** Sets up the rocket replayed, with its views, if it isn't here yet. */
-function AddRocketButton() {
-  const current = useCurrentRocket()
-  const rockets = useRockets()
-  if (!current?.fromRecording) return null
-
-  async function add() {
-    const rocket = rocketFromRecording(current!.rocket, rockets)
-    if ((await saveRockets([...rockets, rocket])) === null) dashboards.addRocket(rocket)
-  }
-
-  return (
-    <button onClick={() => void add()} className={cn(smallButton, 'shrink-0 border-border hover:bg-accent')} title={current.rocket.name}>
-      <Plus className="h-3.5 w-3.5" /> Add rocket
-    </button>
   )
 }
 

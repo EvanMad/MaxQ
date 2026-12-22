@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FIRST_ROCKET, type Rocket } from '@shared/device'
+import { FIRST_ROCKET, type FlightSource, type Rocket } from '@shared/device'
 
 // The views' panels pull in MapLibre, which needs a browser, and the rest what the preload provides.
 vi.mock('./rockets', () => ({}))
-const { currentRocket, rocketData, rocketFromRecording } = await import('./currentRocket')
+const { RECORDING, currentRocket, liveRocket, rocketData, rocketFromRecording } = await import('./currentRocket')
 const { withDevices } = await import('./telemetry')
 
 const config = { settings: {}, port: '', usb: null, baud: 115200 }
@@ -13,29 +13,45 @@ const G2B2: Rocket = { id: 'g', name: 'G2B2', devices: [BOOSTER, SUSTAINER] }
 const rockets = [FIRST_ROCKET, G2B2]
 const flight = (rocket: Rocket) => ({ rocket: { id: rocket.id, name: rocket.name }, devices: rocket.devices })
 
+const shown = (source: FlightSource | null, live: boolean, list: readonly Rocket[], selected: string) =>
+  currentRocket(source, liveRocket(source, live, list), list, selected)
+
 describe('currentRocket', () => {
-  it('is the one flying or replayed, whichever is selected', () => {
-    expect(currentRocket(flight(G2B2), true, rockets, FIRST_ROCKET)).toEqual({ rocket: G2B2, fromRecording: false, onScreen: true })
-    expect(currentRocket({ rocket: null, devices: FIRST_ROCKET.devices }, true, rockets, G2B2)?.rocket).toBe(FIRST_ROCKET)
+  it('is the one selected, whichever is flying, and says whether the flight is its', () => {
+    for (const live of [true, false]) {
+      expect(shown(flight(G2B2), live, rockets, 'g')).toEqual({ rocket: G2B2, fromRecording: false, onScreen: true })
+      expect(shown(flight(G2B2), live, rockets, 'reperix')).toEqual({ rocket: FIRST_ROCKET, fromRecording: false, onScreen: false })
+    }
+    expect(shown(null, false, rockets, 'gone')?.rocket).toBe(FIRST_ROCKET)
+    expect(shown(null, false, [], '')).toBeNull()
   })
-  it('is the one selected otherwise, with what its last flight left on screen', () => {
-    expect(currentRocket(flight(G2B2), false, rockets, G2B2)).toMatchObject({ rocket: G2B2, onScreen: true })
-    expect(currentRocket(flight(G2B2), false, rockets, FIRST_ROCKET)).toMatchObject({ rocket: FIRST_ROCKET, onScreen: false })
-    expect(currentRocket(null, false, [], null)).toBeNull()
+  it("can be the recording's while it is replayed, if it isn't set up here", () => {
+    const list = [FIRST_ROCKET]
+    expect(shown(flight(G2B2), true, list, RECORDING)).toMatchObject({ rocket: { id: RECORDING, name: 'G2B2' }, fromRecording: true, onScreen: true })
+    expect(shown(flight(G2B2), false, list, RECORDING)?.rocket).toBe(FIRST_ROCKET)
   })
-  it("comes from the recording if it isn't set up here, and is found once it is", () => {
-    const current = currentRocket(flight(G2B2), true, [FIRST_ROCKET], FIRST_ROCKET)!
-    expect(current).toMatchObject({ rocket: { id: 'g', name: 'G2B2' }, fromRecording: true })
-    const added = rocketFromRecording(current.rocket, [FIRST_ROCKET])
+})
+
+describe('liveRocket', () => {
+  it('goes by the device for a recording that names no rocket', () => {
+    expect(liveRocket({ rocket: null, devices: FIRST_ROCKET.devices }, true, rockets)?.rocket).toBe(FIRST_ROCKET)
+    expect(liveRocket({ rocket: null, devices: FIRST_ROCKET.devices }, true, [G2B2])?.rocket).toMatchObject({ id: RECORDING, name: 'Reperix' })
+    expect(liveRocket(flight(G2B2), false, rockets)).toBeNull()
+  })
+})
+
+describe('rocketFromRecording', () => {
+  it('is then found as the rocket of the recording', () => {
+    const added = rocketFromRecording(flight(G2B2), [FIRST_ROCKET])
     expect(added).toEqual(G2B2)
-    expect(currentRocket(flight(G2B2), true, [added], null)).toMatchObject({ fromRecording: false })
+    expect(liveRocket(flight(G2B2), true, [added])).toMatchObject({ rocket: added, fromRecording: false })
   })
-  it('never gives an added rocket an id that is taken', () => {
-    const old = { rocket: null, devices: [FIRST_ROCKET.devices[0]] }
+  it('never has an id that is taken', () => {
+    const old = { rocket: null, devices: FIRST_ROCKET.devices }
     const mine = { ...FIRST_ROCKET, devices: [SUSTAINER] } // its first device since removed
-    const added = rocketFromRecording(currentRocket(old, true, [mine], mine)!.rocket, [mine])
+    const added = rocketFromRecording(old, [mine])
     expect(added.id).not.toBe(mine.id)
-    expect(currentRocket(old, true, [mine, added], mine)?.rocket).toBe(added)
+    expect(liveRocket(old, true, [mine, added])?.rocket).toBe(added)
   })
 })
 

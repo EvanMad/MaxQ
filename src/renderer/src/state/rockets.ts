@@ -7,6 +7,8 @@ import { hasPages, matchPages } from '@/pages/dashboard/store'
 
 let rockets: readonly Rocket[] = []
 let selected = readSetting('rocket')
+/** The recording started or resumed last, so its rocket is only selected once. */
+let flight: string | null = null
 let links: readonly Link[] = []
 const listeners = new Set<() => void>()
 let started = false
@@ -25,10 +27,13 @@ export async function startRockets(): Promise<void> {
   }
   window.api.devices.onLinks(setLinks)
   void window.api.devices.getLinks().then(setLinks)
-  // The rocket flown stays selected after its flight, however the flight was started.
+  // Starting or resuming a flight selects its rocket. Others can be opened while it flies.
   window.api.flight.onState(({ active }) => {
-    const flown = active && rocketOf(active, rockets)
-    if (flown && flown.id !== selected) selectRocket(flown.id)
+    if (active && active.file !== flight) {
+      const flown = rocketOf(active, rockets)
+      if (flown) selectRocket(flown.id)
+    }
+    flight = active?.file ?? null
   })
 
   const loaded = await window.api.rockets.get()
@@ -70,7 +75,12 @@ export function useRockets(): readonly Rocket[] {
   return useSyncExternalStore(subscribe, () => rockets)
 }
 
-/** The one new flights are of; null only if there are none. */
+/** The id last selected, which may not be a rocket set up here. */
+export function useSelection(): string {
+  return useSyncExternalStore(subscribe, () => selected)
+}
+
+/** The one new flights are of unless another is chosen; null only if there are none. */
 export function useSelectedRocket(): Rocket | null {
   return useSyncExternalStore(subscribe, () => rockets.find(r => r.id === selected) ?? rockets[0] ?? null)
 }
