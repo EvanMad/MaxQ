@@ -1,10 +1,10 @@
-import { useSyncExternalStore } from 'react'
-import type { ReplayState } from '@shared/ipc'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { ReplayState, ReplayTimeline } from '@shared/ipc'
 
 /** The replay's state as main last reported it. Playback itself runs in the main process. */
 
 const EMPTY: ReplayState = {
-  status: 'empty', name: null, position: 0, total: 0,
+  status: 'empty', name: null, load: 0, position: 0, total: 0,
   elapsedMs: 0, durationMs: 0, frameTime: null, silenceMs: 0, speed: 1,
 }
 
@@ -32,6 +32,22 @@ function subscribe(listener: () => void): () => void {
 
 export function useReplay(): ReplayState {
   return useSyncExternalStore(subscribe, () => state)
+}
+
+/** What the loaded recording holds; null until known. */
+export function useReplayTimeline(): ReplayTimeline | null {
+  const { status, load } = useReplay()
+  const wanted = status === 'empty' ? null : load
+  const [known, setKnown] = useState<{ load: number; timeline: ReplayTimeline | null } | null>(null)
+  useEffect(() => {
+    if (wanted === null) return
+    let stale = false
+    void window.api.replay.getTimeline().then(timeline => !stale && setKnown({ load: wanted, timeline }))
+    return () => {
+      stale = true
+    }
+  }, [wanted])
+  return known?.load === wanted ? known.timeline : null
 }
 
 /** `m:ss`, or `h:mm:ss` past an hour. */

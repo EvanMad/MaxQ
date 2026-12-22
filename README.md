@@ -42,6 +42,7 @@ src/
     rpd/format.ts      the .rpd recording format: the only code that reads or writes it
     rpd/csv.ts         Export CSV, one file per device
     replay/            plays a recording back as if live
+    replay/timeline.ts recorded times, and when it launched and landed
     replay/library.ts  lists the recordings in data/ for the Flights page, with a summary of each
     flight/FlightService.ts  the flight being recorded: start, end, resume
     ipc.ts             request handlers for the renderer
@@ -75,7 +76,8 @@ The app is always in one of three modes, shown in the status bar:
   `.rpd` recording and connects the devices of the rocket chosen. Radio frames are
   saved into it until *End flight*. Each radio can disconnect and reconnect within a flight; quitting asks first, and a flight
   the app stopped without ending shows as *Interrupted* and can be resumed.
-- **Replay.** A recording plays back; nothing is saved and the radios are locked.
+- **Replay.** A recording plays back; nothing is saved and the radios are locked. The status bar has a
+  scrub bar for the whole recording and, under it, one from launch to landing (or the last signal).
 
 Data flow: serial bytes → the driver's splitter → `FlightService.record` (everything
 received is saved) → `telemetry:event` → `state/telemetry.ts` decodes packets once → pages

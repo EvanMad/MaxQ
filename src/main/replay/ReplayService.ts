@@ -1,6 +1,7 @@
 import type { FlightSource } from '@shared/device'
-import { FRAME_HISTORY_LIMIT, REPLAY_SPEEDS, type FrameRow, type ReplayState } from '@shared/ipc'
+import { FRAME_HISTORY_LIMIT, REPLAY_SPEEDS, type FrameRow, type ReplayState, type ReplayTimeline } from '@shared/ipc'
 import type { Recording } from './recording'
+import { playedBy } from './timeline'
 
 export interface ReplayOutput {
   frame(row: FrameRow): void
@@ -21,6 +22,7 @@ const STATE_INTERVAL_MS = 250
  */
 export class ReplayService {
   private rec: Recording | null = null
+  private loads = 0
   private position = 0
   private clockMs = 0
   private speed = 1
@@ -38,6 +40,7 @@ export class ReplayService {
   load(rec: Recording): void {
     this.stopTimer()
     this.rec = rec
+    this.loads++
     this.playing = false
     this.moveTo(0)
     this.out.reset({ source: rec.source, frames: [] })
@@ -67,8 +70,21 @@ export class ReplayService {
   seek(position: number): void {
     if (!this.rec || !Number.isInteger(position)) return
     const pos = Math.min(Math.max(position, 0), this.rec.frames.length)
+    this.jump(this.rec, pos, pos > 0 ? this.rec.offsets[pos - 1] : 0)
+  }
+
+  /** Jumps to a time, which can be within a silence. */
+  seekTime(ms: number): void {
+    if (!this.rec || !Number.isFinite(ms)) return
+    const { offsets } = this.rec
+    const clock = Math.min(Math.max(ms, 0), offsets.at(-1) ?? 0)
+    this.jump(this.rec, playedBy(offsets, clock), clock)
+  }
+
+  private jump(rec: Recording, pos: number, clockMs: number): void {
     this.moveTo(pos)
-    this.out.reset({ source: this.rec.source, frames: this.rec.frames.slice(Math.max(0, pos - FRAME_HISTORY_LIMIT * this.rec.source.devices.length), pos) })
+    this.clockMs = clockMs
+    this.out.reset({ source: rec.source, frames: rec.frames.slice(Math.max(0, pos - FRAME_HISTORY_LIMIT * rec.source.devices.length), pos) })
     if (this.playing) {
       this.stopTimer()
       this.tick()
@@ -98,6 +114,10 @@ export class ReplayService {
     this.emitState(true)
   }
 
+  timeline(): ReplayTimeline | null {
+    return this.rec?.timeline ?? null
+  }
+
   state(): ReplayState {
     const rec = this.rec
     const total = rec?.frames.length ?? 0
@@ -105,6 +125,7 @@ export class ReplayService {
     return {
       status: !rec ? 'empty' : this.playing ? 'playing' : this.position >= total ? 'finished' : 'paused',
       name: rec?.name ?? null,
+      load: this.loads,
       position: this.position,
       total,
       elapsedMs: Math.min(this.clockMs, durationMs),

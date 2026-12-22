@@ -35,6 +35,8 @@ export const IPC = {
   replayPlay:     'replay:play',
   replayPause:    'replay:pause',
   replaySeek:     'replay:seek',
+  replaySeekTime: 'replay:seek-time',
+  replayTimeline: 'replay:timeline',
   replaySpeed:    'replay:speed',
   replayClose:    'replay:close',
   replayGetState: 'replay:get-state',
@@ -143,8 +145,10 @@ export const REPLAY_SPEEDS = [1, 2, 5, 10, 20] as const
 export interface ReplayState {
   /** `empty` when no recording is loaded. */
   status: 'empty' | 'paused' | 'playing' | 'finished'
-  /** File name of the recording. */
+  /** The flight's name. */
   name: string | null
+  /** Goes up with each recording loaded, to tell apart two of the same name. */
+  load: number
   /** Frames played so far; the next frame to play is at this index. */
   position: number
   total: number
@@ -156,6 +160,27 @@ export interface ReplayState {
   /** Recording time since that frame: how long the signal has been silent. */
   silenceMs: number
   speed: number
+}
+
+/** What a recording holds, for its scrub bars. Times are replay time, in ms. */
+export interface ReplayTimeline {
+  durationMs: number
+  launch: LaunchSpan | null
+  /** Each device's altitude, as received. */
+  altitude: readonly {
+    device: string
+    points: readonly (readonly [ms: number, altitude: number])[]
+    /** Points further apart than this have lost packets between them. */
+    gapMs: number
+  }[]
+}
+
+export interface LaunchSpan {
+  /** The last packet before a flight computer said it was flying: it launched just after. */
+  startMs: number
+  endMs: number
+  /** It said it had landed. If not, the span ends with the last packet received in flight. */
+  landed: boolean
 }
 
 /** `error` is absent when the user cancelled the file dialog. */
@@ -334,6 +359,10 @@ export interface GseApi {
     pause(): Promise<void>
     /** Jumps so that `position` frames have been played. */
     seek(position: number): Promise<void>
+    /** Jumps to a replay time, which can be within a silence. */
+    seekTime(ms: number): Promise<void>
+    /** The loaded recording's; null if there is none. */
+    getTimeline(): Promise<ReplayTimeline | null>
     setSpeed(speed: number): Promise<void>
     /** Unloads the recording and clears the screens. */
     close(): Promise<void>

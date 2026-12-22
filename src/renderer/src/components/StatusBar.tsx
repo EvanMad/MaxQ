@@ -3,7 +3,8 @@ import { History, Pause, Play, Square, X } from 'lucide-react'
 import type { Device } from '@shared/device'
 import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
 import { EndFlightDialog } from '@/components/FlightDialogs'
-import type { FlightInfo } from '@shared/ipc'
+import ReplayScrubber from '@/components/ReplayScrubber'
+import { REPLAY_SPEEDS, type FlightInfo } from '@shared/ipc'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
 import { NO_PACKETS, useFreshnessClock, worstLevel, type Freshness } from '@/state/freshness'
 import { formatDuration, useReplay } from '@/state/replay'
@@ -37,7 +38,7 @@ export default function StatusBar() {
   return (
     <div
       className={cn(
-        'flex h-11 flex-shrink-0 items-center gap-3 border-b px-4',
+        'flex-shrink-0 border-b',
         !flight && replay.status === 'empty' ? 'border-border bg-background'
         : level === 'late' ? 'border-amber-500/60 bg-amber-500/15'
         : level === 'lost' ? 'border-red-500/70 bg-red-500/20'
@@ -45,13 +46,16 @@ export default function StatusBar() {
         : 'border-border bg-background',
       )}
     >
-      {replay.status !== 'empty' ? (
-        <ReplayStatus name={replay.name} freshness={freshness} />
-      ) : flight ? (
-        <FlightStatus flight={flight} freshness={freshness} />
-      ) : (
-        <IdleStatus />
-      )}
+      <div className="flex h-11 items-center gap-3 px-4">
+        {replay.status !== 'empty' ? (
+          <ReplayStatus name={replay.name} freshness={freshness} />
+        ) : flight ? (
+          <FlightStatus flight={flight} freshness={freshness} />
+        ) : (
+          <IdleStatus />
+        )}
+      </div>
+      {replay.status !== 'empty' && <ReplayScrubber />}
     </div>
   )
 }
@@ -146,11 +150,25 @@ function ReplayControls() {
   const iconButton = 'flex h-7 w-7 items-center justify-center rounded-md border border-border transition-colors hover:bg-accent'
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2">
       <span className="font-mono text-xs tabular-nums text-muted-foreground">
         {formatDuration(replay.elapsedMs)} / {formatDuration(replay.durationMs)}
-        {replay.speed !== 1 && <span className="ml-1.5">{replay.speed}×</span>}
       </span>
+      <div role="group" aria-label="Speed" className="flex h-7 overflow-hidden rounded-md border border-border">
+        {REPLAY_SPEEDS.map(s => (
+          <button
+            key={s}
+            onClick={() => window.api.replay.setSpeed(s)}
+            aria-pressed={replay.speed === s}
+            className={cn(
+              'border-r border-border px-2 font-mono text-[11px] transition-colors last:border-r-0',
+              replay.speed === s ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/50',
+            )}
+          >
+            {s}×
+          </button>
+        ))}
+      </div>
       <button
         onClick={() => (playing ? window.api.replay.pause() : window.api.replay.play())}
         className={iconButton}

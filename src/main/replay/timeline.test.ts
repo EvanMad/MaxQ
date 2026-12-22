@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SESSION_BREAK_MS, playbackOffsets, receivedAtTimes, timeOfDayMs } from './timeline'
+import { SESSION_BREAK_MS, launchSpan, playbackOffsets, playedBy, receivedAtTimes, timeOfDayMs } from './timeline'
 
 describe('timeOfDayMs', () => {
   it('parses the stored timestamp format', () => {
@@ -68,5 +68,36 @@ describe('receivedAtTimes', () => {
       '2026-06-19T10:00:01.000Z',
     ])
     expect(receivedAtTimes('not a date', ts('10:00:00.000'))).toEqual([null])
+  })
+})
+
+describe('playedBy', () => {
+  it('counts the frames due by a time, those at that very time included', () => {
+    expect([-1, 0, 5, 10, 99].map(ms => playedBy([0, 10, 10, 20], ms))).toEqual([0, 1, 1, 3, 4])
+  })
+})
+
+describe('launchSpan', () => {
+  /** One packet a second: `^` flying, `_` not, `?` doesn't say. */
+  const span = (...said: string[]) => {
+    const all = said.flatMap((s, d) => [...s].map((c, i) => ({ ms: i * 1000, device: String(d), packet: { flying: c === '?' ? null : c === '^' } })))
+    all.sort((a, b) => a.ms - b.ms)
+    return launchSpan(all as unknown as Parameters<typeof launchSpan>[0], all.map(f => f.ms), said.map((_, d) => ({ id: String(d) })))
+  }
+
+  it('runs from the last packet before launch to the first after landing', () => {
+    expect(span('___^^^___')).toEqual({ startMs: 2000, endMs: 6000, landed: true })
+  })
+  it('ends with the last packet, not a landing, when the signal was lost in flight', () => {
+    expect(span('___^^^')).toEqual({ startMs: 2000, endMs: 5000, landed: false })
+  })
+  it('is not fooled by one odd packet', () => {
+    expect(span('_^____^^_^^__')).toEqual({ startMs: 5000, endMs: 11_000, landed: true })
+    expect(span('_^____')).toBeNull()
+    expect(span('??????')).toBeNull()
+  })
+  it('covers every device', () => {
+    expect(span('__^^____', '___^^^^^')).toEqual({ startMs: 1000, endMs: 7000, landed: false })
+    expect(span('__^^^^__', '___^^')).toEqual({ startMs: 1000, endMs: 6000, landed: true })
   })
 })

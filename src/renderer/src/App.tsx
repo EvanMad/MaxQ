@@ -77,14 +77,14 @@ export default function App() {
   }, [flying])
 
   // A replay opens on its rocket, which can become known after the replay's state does.
-  const openedReplay = useRef<string | null>(null)
+  const openedReplay = useRef<number | null>(null)
   useEffect(() => {
-    if (replay.name === null) openedReplay.current = null
-    else if (live && openedReplay.current !== replay.name) {
-      openedReplay.current = replay.name
+    if (!replaying) openedReplay.current = null
+    else if (live && openedReplay.current !== replay.load) {
+      openedReplay.current = replay.load
       openRocket(live.rocket.id)
     }
-  }, [replay.name, live])
+  }, [replaying, replay.load, live])
 
   // One that isn't set up here goes when its replay is closed.
   const onRecording = !route && !home && current?.fromRecording === true

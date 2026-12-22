@@ -368,6 +368,10 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
   ipcMain.handle(IPC.replaySeek, (_e, position: unknown) => {
     if (typeof position === 'number') replay.seek(Math.round(position))
   })
+  ipcMain.handle(IPC.replaySeekTime, (_e, ms: unknown) => {
+    if (typeof ms === 'number') replay.seekTime(ms)
+  })
+  ipcMain.handle(IPC.replayTimeline, () => replay.timeline())
   ipcMain.handle(IPC.replaySpeed, (_e, speed: unknown) => {
     if (typeof speed === 'number') replay.setSpeed(speed)
   })
