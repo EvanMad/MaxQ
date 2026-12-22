@@ -32,12 +32,12 @@ src/
       channels.ts      values with the same meaning whichever one sends them
       reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver
       fluctus/         the same for Silicdyne's Fluctus, through a Steady ground station
-    device.ts          a flight computer as the user has set it up
+    device.ts          a rocket and its flight computers, as the user has set them up
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together
-    devices/DeviceStore.ts        devices.json: the flight computers the user has set up
-    devices/DeviceConnections.ts  their radios, each connected and failing on its own
+    rockets/RocketStore.ts        rockets.json: the rockets the user has set up
+    devices/DeviceConnections.ts  a flight's radios, each connected and failing on its own
     serial/SerialService.ts       opening, closing and reading one serial port
     rpd/format.ts      the .rpd recording format: the only code that reads or writes it
     rpd/csv.ts         Export CSV, one file per device
@@ -55,10 +55,10 @@ src/
   preload/index.ts     exposes the ipc.ts contract as window.api
   renderer/src/
     state/telemetry.ts the one store of received frames, kept apart by device, shared by every page
-    state/devices.ts   the devices and their links, as the main process reports them
+    state/rockets.ts   the rockets, which is selected, and their links, as the main process reports them
     state/replay.ts    replay progress, as the main process reports it
     state/flight.ts    the active flight, as the main process reports it
-    routes.ts          the fixed pages: Flights, Devices, Maps, Debug, Settings
+    routes.ts          the fixed pages: Flights, Rockets, Maps, Debug, Settings
     lib/settings.ts    persisted settings
     pages/dashboard/   user pages: panels on a grid, saved to layouts.json
       panelDevice.ts   which device's data a panel shows
@@ -71,7 +71,7 @@ The app is always in one of three modes, shown in the status bar:
 
 - **No flight.** Nothing is recorded, and no radio can connect.
 - **Flight.** Started with *Start flight*, which creates the flight's own
-  `.rpd` recording and connects every device switched on in Devices. Radio frames are
+  `.rpd` recording and connects the devices of the rocket chosen. Radio frames are
   saved into it until *End flight*. Each radio can disconnect and reconnect within a flight; quitting asks first, and a flight
   the app stopped without ending shows as *Interrupted* and can be resumed.
 - **Replay.** A recording plays back; nothing is saved and the radios are locked.
@@ -99,12 +99,15 @@ for replays.
   handle it in `src/main/ipc.ts` and expose it in `src/preload/index.ts`; the
   compiler flags any of the three that is missing.
 
-## Devices
+## Rockets
 
-Each flight computer is set up on the Devices page with its own radio, kept in
-`devices.json` in the user data folder. A radio with a USB serial number is found
-again if its port changes. The first device's id is always `reperix`, which older
-recordings and layouts are taken to mean.
+A rocket is set up once, on the Rockets page: its flight computers, each with a name
+and its own radio. A flight is of one rocket, and its recording keeps the rocket's
+name. They are saved in `rockets.json` in the user data folder. A radio with a USB
+serial number is found again if its port changes.
+
+What was set up before there were rockets becomes the first one, whose id is always
+`reperix`, as is its device's. Recordings that name no rocket are taken as its.
 
 ## Recordings
 

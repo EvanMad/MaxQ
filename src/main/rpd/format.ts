@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { closeSync, openSync } from 'fs'
 import { basename } from 'path'
-import { FIRST_DEVICE, type Device } from '@shared/device'
+import { FIRST_DEVICE, type Device, type RocketRef } from '@shared/device'
 import { driverById, type Driver, type StreamEvent, type Telemetry } from '@shared/drivers'
 import type { FlightMeta, FrameRow } from '@shared/ipc'
 
@@ -25,7 +25,13 @@ const SCHEMA = `
     name       TEXT NOT NULL CHECK (length(name) > 0),
     notes      TEXT NOT NULL DEFAULT '',
     started_at TEXT NOT NULL,
-    ended_at   TEXT
+    ended_at   TEXT,
+    location   TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE rocket (
+    id   INTEGER PRIMARY KEY CHECK (id = 1),
+    uid  TEXT NOT NULL,
+    name TEXT NOT NULL
   );
   CREATE TABLE devices (
     id       INTEGER PRIMARY KEY,
@@ -99,12 +105,14 @@ function check(db: Database.Database, name: string): { version: number; flight: 
   if (version > RPD_FORMAT_VERSION) throw new RpdError(`${name} needs a newer version of the app`)
   if (version < 1) throw new RpdError(`${name} is damaged`)
 
-  let flight: Omit<FlightMeta, 'devices'> | undefined
+  let flight: Omit<FlightMeta, 'devices' | 'rocket'> | undefined
+  let rocket: RocketRef | undefined
   let devices: Device[]
   try {
     flight = db
-      .prepare('SELECT name, notes, started_at AS startedAt, ended_at AS endedAt FROM flight WHERE id = 1')
+      .prepare(`SELECT name, notes, started_at AS startedAt, ended_at AS endedAt, ${version === 1 ? "''" : 'location'} AS location FROM flight WHERE id = 1`)
       .get() as typeof flight
+    if (version > 1) rocket = db.prepare('SELECT uid AS id, name FROM rocket WHERE id = 1').get() as typeof rocket
     devices =
       version === 1
         ? [FIRST_DEVICE]
@@ -115,7 +123,7 @@ function check(db: Database.Database, name: string): { version: number; flight: 
   }
   if (!flight || devices.length === 0) throw new RpdError(`${name} is damaged`)
   if (devices.some(d => !driverById(d.driver))) throw new RpdError(`${name} needs a newer version of the app`)
-  return { version, flight: { ...flight, devices } }
+  return { version, flight: { ...flight, rocket: rocket ?? null, devices } }
 }
 
 /** Runs `fn` on a read-only connection, turning SQLite failures into readable errors. */
@@ -196,12 +204,14 @@ export class RpdWriter {
       RpdWriter.startRecording(db)
       db.transaction(() => {
         db.exec(SCHEMA)
-        db.prepare('INSERT INTO flight (id, name, notes, started_at, ended_at) VALUES (1, ?, ?, ?, ?)').run(
+        db.prepare('INSERT INTO flight (id, name, notes, started_at, ended_at, location) VALUES (1, ?, ?, ?, ?, ?)').run(
           flight.name,
           flight.notes,
           flight.startedAt,
           flight.endedAt,
+          flight.location,
         )
+        if (flight.rocket) db.prepare('INSERT INTO rocket (id, uid, name) VALUES (1, ?, ?)').run(flight.rocket.id, flight.rocket.name)
         const addDevice = db.prepare('INSERT INTO devices (uid, name, driver, settings) VALUES (?, ?, ?, ?)')
         for (const d of flight.devices) addDevice.run(d.id, d.name, d.driver, JSON.stringify(d.settings))
       })()

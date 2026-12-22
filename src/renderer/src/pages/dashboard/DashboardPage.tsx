@@ -5,7 +5,7 @@ import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles } from '@/components/ui/Dialog'
 import { Panel, PanelDevice } from '@/components/ui/Panel'
 import { deviceColor } from '@/lib/deviceColors'
-import { useDevices } from '@/state/devices'
+import { useSelectedRocket } from '@/state/rockets'
 import { FreshnessByDevice, FreshnessContext, NO_PACKETS, useFreshnessClock } from '@/state/freshness'
 import { useTelemetry, withDevices } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
@@ -14,13 +14,15 @@ import { PAGE_ICONS, PAGE_NAME_MAX, dashboards, type Dashboard, type PageIcon, t
 import { deviceFor, panelSource } from './panelDevice'
 import { PANEL_TYPES, panelConfig, panelOptions, panelType, type ColoredData, type PanelKind } from './panels'
 
+const NONE: readonly Device[] = []
+
 /** The devices of the flight or replay on screen or, before there is one, those that would be in it. */
 function usePanelDevices(): readonly ColoredData[] {
   const telemetry = useTelemetry()
-  const setUp = useDevices()
+  const setUp = useSelectedRocket()?.devices ?? NONE
   return useMemo(
     () =>
-      (telemetry.length > 0 ? telemetry : withDevices(setUp.filter(d => d.enabled))).map((d, i) => ({ ...d, color: deviceColor(i) })),
+      (telemetry.length > 0 ? telemetry : withDevices(setUp)).map((d, i) => ({ ...d, color: deviceColor(i) })),
     [telemetry, setUp],
   )
 }
@@ -67,7 +69,7 @@ export default function DashboardPage({
   onDelete: () => void
 }) {
   const devices = usePanelDevices()
-  const configured = useDevices()
+  const configured = useSelectedRocket()?.devices ?? NONE
   const setUp = useMemo(() => new Map(configured.map(d => [d.id, d])), [configured])
   const freshness = useFreshnessClock()
   const id = page.id

@@ -4,14 +4,14 @@
  * them; all three compile against these types.
  */
 
-import type { Device, DeviceConfig, Link, PortInfo } from './device'
+import type { Device, Link, PortInfo, Rocket, RocketRef } from './device'
 import type { Bounds, MapArea } from './mapArea'
 
 export const IPC = {
   listPorts:  'serial:list-ports',
 
-  devicesGet:  'devices:get',
-  devicesSave: 'devices:save',
+  rocketsGet:  'rockets:get',
+  rocketsSave: 'rockets:save',
   connect:     'devices:connect',
   disconnect:  'devices:disconnect',
   linksGet:    'devices:get-links',
@@ -86,6 +86,10 @@ export interface FlightMeta {
   startedAt: string
   /** ISO 8601, UTC; null while recording, or if the app stopped without ending it. */
   endedAt: string | null
+  /** Where it was launched; empty if not given. */
+  location: string
+  /** Null in recordings from before the app had rockets. */
+  rocket: RocketRef | null
   /** The flight computers it records. */
   devices: readonly Device[]
 }
@@ -103,11 +107,17 @@ export interface FlightState {
 }
 
 export interface NewFlight {
+  /** The id of the rocket flown. */
+  rocket: string
+  /** The ids of those of its devices to record. */
+  devices: readonly string[]
   name: string
+  location: string
   notes: string
 }
 
 export const FLIGHT_NAME_MAX = 100
+export const FLIGHT_LOCATION_MAX = 100
 export const FLIGHT_NOTES_MAX = 5000
 
 export type FlightStartResult = { ok: true; flight: FlightInfo } | { ok: false; error: string }
@@ -127,7 +137,7 @@ export type TelemetryEvent =
   /** The flight's devices changed: one joined it, or was renamed. */
   | { type: 'devices'; devices: readonly Device[] }
 
-export type DevicesSaveResult = { ok: true; devices: readonly DeviceConfig[] } | { ok: false; error: string }
+export type RocketsSaveResult = { ok: true; rockets: readonly Rocket[] } | { ok: false; error: string }
 export type ConnectResult = { ok: true } | { ok: false; error: string }
 
 export const REPLAY_SPEEDS = [1, 2, 5, 10, 20] as const
@@ -242,12 +252,16 @@ export interface RecordingLibraryListing {
 export interface GseApi {
   listSerialPorts(): Promise<PortInfo[]>
 
-  /** The flight computers the user has set up, kept in devices.json in the user data folder. */
-  devices: {
+  /** The rockets the user has set up, kept in rockets.json in the user data folder. */
+  rockets: {
     /** `isNew` until they are first saved. */
-    get(): Promise<{ devices: readonly DeviceConfig[]; isNew: boolean }>
-    /** Replaces the list. Renaming or retuning one that is in the active flight updates the flight too. */
-    save(devices: readonly DeviceConfig[]): Promise<DevicesSaveResult>
+    get(): Promise<{ rockets: readonly Rocket[]; isNew: boolean }>
+    /** Replaces the list. Renaming or retuning a device in the active flight updates the flight too. */
+    save(rockets: readonly Rocket[]): Promise<RocketsSaveResult>
+  }
+
+  /** The radios of the active flight's rocket. */
+  devices: {
     /** Connects one, adding it to the active flight if it isn't part of it. How it goes is in its link. */
     connect(id: string): Promise<ConnectResult>
     disconnect(id: string): Promise<void>
@@ -260,7 +274,7 @@ export interface GseApi {
   getFrames(limit: number): Promise<{ devices: readonly Device[]; frames: FrameRow[] }>
 
   flight: {
-    /** Creates a flight's recording, and connects every device that is switched on. */
+    /** Creates a flight's recording, and connects its devices. */
     start(flight: NewFlight): Promise<FlightStartResult>
     /** Disconnects the radios and closes the flight. Its frames stay on screen. */
     end(): Promise<void>

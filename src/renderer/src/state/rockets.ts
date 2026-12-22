@@ -1,0 +1,79 @@
+import { useSyncExternalStore } from 'react'
+import { FIRST_ROCKET, rocketOf, type Link, type Rocket } from '@shared/device'
+import { readSetting, writeSetting } from '@/lib/settings'
+
+/** The rockets the user has set up, which one is selected, and its radios' connections, as main last reported them. */
+
+let rockets: readonly Rocket[] = []
+let selected = readSetting('rocket')
+let links: readonly Link[] = []
+const listeners = new Set<() => void>()
+let started = false
+
+function notify(): void {
+  listeners.forEach(l => l())
+}
+
+/** Loads the rockets and follows their links. Safe to call more than once. */
+export function startRockets(): void {
+  if (started || !window.api) return
+  started = true
+  const setLinks = (next: readonly Link[]) => {
+    links = next
+    notify()
+  }
+  window.api.devices.onLinks(setLinks)
+  void window.api.devices.getLinks().then(setLinks)
+  void window.api.rockets.get().then(loaded => {
+    rockets = loaded.rockets
+    notify()
+    // Settings had the one radio's port before there were rockets.
+    const port = readSetting('serialPort')
+    if (loaded.isNew && rockets.length === 0 && port) {
+      const devices = FIRST_ROCKET.devices.map(d => ({ ...d, port, baud: readSetting('baudRate') }))
+      void saveRockets([{ ...FIRST_ROCKET, devices }])
+    }
+  })
+  // The rocket flown stays selected after its flight, however the flight was started.
+  window.api.flight.onState(({ active }) => {
+    const flown = active && rocketOf(active, rockets)
+    if (flown && flown.id !== selected) selectRocket(flown.id)
+  })
+}
+
+/** Shown at once; if it can't be saved, it goes back and the reason is returned. */
+export async function saveRockets(next: readonly Rocket[]): Promise<string | null> {
+  const before = rockets
+  rockets = next
+  notify()
+  const res = await window.api.rockets.save(next)
+  if (rockets !== next) return res.ok ? null : res.error // changed again since
+  rockets = res.ok ? res.rockets : before
+  notify()
+  return res.ok ? null : res.error
+}
+
+export function selectRocket(id: string): void {
+  selected = id
+  writeSetting('rocket', id)
+  notify()
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function useRockets(): readonly Rocket[] {
+  return useSyncExternalStore(subscribe, () => rockets)
+}
+
+/** The one new flights are of; null only if there are none. */
+export function useSelectedRocket(): Rocket | null {
+  return useSyncExternalStore(subscribe, () => rockets.find(r => r.id === selected) ?? rockets[0] ?? null)
+}
+
+/** One per device that has been told to connect in this flight. */
+export function useLinks(): readonly Link[] {
+  return useSyncExternalStore(subscribe, () => links)
+}

@@ -19,12 +19,13 @@ import {
   type ReplayLoadResult,
   type ReplayState,
 } from '@shared/ipc'
-import type { Device } from '@shared/device'
+import { rocketOf, type Device } from '@shared/device'
 import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
 import { EndFlightDialog } from '@/components/FlightDialogs'
 import { formatDateTime, openStartFlightDialog, useFlight } from '@/state/flight'
 import { NO_PACKETS, useFreshnessClock, type Freshness } from '@/state/freshness'
 import { formatDuration, formatLength, useReplay } from '@/state/replay'
+import { useRockets, useSelectedRocket } from '@/state/rockets'
 import { cn } from '@/lib/utils'
 
 const sectionHeading = 'mb-4 text-xs font-medium uppercase tracking-widest text-muted-foreground'
@@ -66,12 +67,14 @@ export default function FlightsPage() {
 }
 
 function NoFlight() {
+  const rocket = useSelectedRocket()
   return (
     <section className={cn(card, 'flex items-center gap-4 border-dashed px-5 py-4')}>
       <p className="flex-1 text-sm text-muted-foreground">No active flight</p>
       <button
         onClick={openStartFlightDialog}
-        className="flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        disabled={!rocket}
+        className="disabled:opacity-50 flex shrink-0 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
       >
         Start flight
       </button>
@@ -81,6 +84,8 @@ function NoFlight() {
 
 function CurrentFlight({ flight }: { flight: FlightInfo }) {
   const freshness = useFreshnessClock()
+  // Those left out can still be added.
+  const left = rocketOf(flight, useRockets())?.devices.filter(d => !flight.devices.some(f => f.id === d.id)) ?? []
   const [ending, setEnding] = useState(false)
   const [, tick] = useState(0)
   useEffect(() => {
@@ -97,6 +102,7 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold">{flight.name}</p>
             <p className="text-xs text-muted-foreground">
+              {[flight.rocket?.name, flight.location].filter(Boolean).map(t => `${t} · `)}
               {formatDateTime(flight.startedAt)} ·{' '}
               <span className="font-mono tabular-nums">{formatDuration(elapsed)}</span>
             </p>
@@ -105,7 +111,7 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
         {flight.notes && <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{flight.notes}</p>}
 
         <ul className="mt-4 divide-y divide-border rounded-md border border-border">
-          {flight.devices.map(d => (
+          {[...flight.devices, ...left].map(d => (
             <DeviceRow key={d.id} device={d} freshness={freshness.get(d.id) ?? NO_PACKETS} />
           ))}
         </ul>
@@ -252,7 +258,11 @@ function RecordingRow({
   const f = r.flight
   const interrupted = f !== null && f.endedAt === null
 
-  const facts = s ? `${formatLength(s.durationMs)} · ${s.frames.toLocaleString()} frames` : r.error
+  const facts = [
+    f?.rocket?.name,
+    f?.location,
+    ...(s ? [formatLength(s.durationMs), `${s.frames.toLocaleString()} frames`] : [r.error]),
+  ].filter(Boolean).join(' · ')
 
   return (
     <div className="flex items-center">

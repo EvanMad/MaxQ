@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync } from 'fs'
 import { basename, join } from 'path'
-import { toDevice, type Device } from '@shared/device'
+import { toDevice, type Device, type RocketRef } from '@shared/device'
 import type { StreamEvent } from '@shared/drivers'
 import {
+  FLIGHT_LOCATION_MAX,
   FLIGHT_NAME_MAX,
   FLIGHT_NOTES_MAX,
   type FlightInfo,
@@ -41,13 +42,15 @@ export function flightFileName(name: string, at: Date): string {
 }
 
 /** Checks a new flight's details from the renderer; throws a readable error. */
-export function validateNewFlight(input: unknown): NewFlight {
-  const { name, notes } = (input ?? {}) as Partial<Record<keyof NewFlight, unknown>>
+export function validateNewFlight(input: unknown): Pick<NewFlight, 'name' | 'location' | 'notes'> {
+  const { name, location, notes } = (input ?? {}) as Partial<Record<keyof NewFlight, unknown>>
   if (typeof name !== 'string' || !name.trim()) throw new Error('Give the flight a name')
   if (name.trim().length > FLIGHT_NAME_MAX) throw new Error(`Keep the name under ${FLIGHT_NAME_MAX} characters`)
+  if (location !== undefined && typeof location !== 'string') throw new Error('Invalid location')
+  if ((location ?? '').trim().length > FLIGHT_LOCATION_MAX) throw new Error(`Keep the location under ${FLIGHT_LOCATION_MAX} characters`)
   if (notes !== undefined && typeof notes !== 'string') throw new Error('Invalid notes')
   if ((notes ?? '').length > FLIGHT_NOTES_MAX) throw new Error(`Keep the notes under ${FLIGHT_NOTES_MAX} characters`)
-  return { name: name.trim(), notes: (notes ?? '').trim() }
+  return { name: name.trim(), location: (location ?? '').trim(), notes: (notes ?? '').trim() }
 }
 
 interface Active {
@@ -85,9 +88,10 @@ export class FlightService {
     return { active: this.active }
   }
 
-  start(input: NewFlight, devices: readonly Device[]): FlightInfo {
+  start(input: Pick<NewFlight, 'name' | 'location' | 'notes'>, rocket: RocketRef, devices: readonly Device[]): FlightInfo {
     if (this.current) throw new Error('A flight is already being recorded')
-    const { name, notes } = validateNewFlight(input)
+    if (devices.length === 0) throw new Error('No devices to record')
+    const { name, location, notes } = validateNewFlight(input)
     mkdirSync(this.opts.dir, { recursive: true })
 
     const at = this.now()
@@ -96,7 +100,10 @@ export class FlightService {
     const stem = base.slice(0, -RECORDING_EXTENSION.length)
     for (let n = 2; existsSync(path); n++) path = join(this.opts.dir, `${stem}-${n}${RECORDING_EXTENSION}`)
 
-    const meta: FlightMeta = { name, notes, startedAt: at.toISOString(), endedAt: null, devices: devices.map(toDevice) }
+    const meta: FlightMeta = {
+      name, location, notes, startedAt: at.toISOString(), endedAt: null,
+      rocket: { id: rocket.id, name: rocket.name }, devices: devices.map(toDevice),
+    }
     this.current = { store: RpdWriter.create(path, meta), path, meta, frames: 0 }
     this.emit()
     return this.active!

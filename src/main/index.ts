@@ -3,7 +3,6 @@ import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { DeviceConnections } from './devices/DeviceConnections'
-import { DeviceStore } from './devices/DeviceStore'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
 import { LayoutStore } from './layouts/layoutFile'
@@ -11,6 +10,7 @@ import { MapDownloads } from './maps/MapDownloads'
 import { MapLibrary } from './maps/MapLibrary'
 import { OnlineMap } from './maps/onlineMap'
 import { handleMapRequests, registerMapScheme } from './maps/protocol'
+import { RocketStore } from './rockets/RocketStore'
 import { RecordingLibrary } from './replay/library'
 import { ReplayService } from './replay/ReplayService'
 
@@ -140,7 +140,7 @@ app.whenReady().then(() => {
   void maps.cleanUp()
   const viewedTiles = join(app.getPath('userData'), 'map-cache')
   registerIpcHandlers({
-    devices: new DeviceStore(join(app.getPath('userData'), 'devices.json')),
+    rockets: new RocketStore(join(app.getPath('userData'), 'rockets.json'), join(app.getPath('userData'), 'devices.json')),
     connections: radios,
     flights: flightService,
     replay,

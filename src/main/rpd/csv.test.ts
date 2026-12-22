@@ -14,7 +14,7 @@ function payload(message = ''): string {
   return b.toString('hex').toUpperCase()
 }
 
-const FLIGHT: FlightMeta = { name: 'F', notes: '', startedAt: '2026-06-19T23:59:58.000Z', endedAt: null, devices: [FIRST_DEVICE] }
+const FLIGHT: FlightMeta = { name: 'F', notes: '', startedAt: '2026-06-19T23:59:58.000Z', endedAt: null, location: '', rocket: null, devices: [FIRST_DEVICE] }
 const row = (id: number, ts: string, message = '', rssi: number | null = -60): RecordedFrame => {
   const raw = `RB${payload(message)}|${rssi === null ? '' : `Grssi${rssi}`}/Gsnr7`
   return { id, ts, device: 'reperix', raw, packet: driverById('reperix')!.read(raw)! }

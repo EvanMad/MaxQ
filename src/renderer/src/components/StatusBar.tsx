@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { History, Pause, Play, Square, X } from 'lucide-react'
 import type { Device } from '@shared/device'
 import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
+import { Combobox } from '@/components/ui/Combobox'
 import { EndFlightDialog } from '@/components/FlightDialogs'
 import type { FlightInfo } from '@shared/ipc'
 import { openStartFlightDialog, useFlight } from '@/state/flight'
 import { NO_PACKETS, useFreshnessClock, worstLevel, type Freshness } from '@/state/freshness'
 import { formatDuration, useReplay } from '@/state/replay'
+import { selectRocket, useRockets, useSelectedRocket } from '@/state/rockets'
 import { useTelemetry } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
@@ -56,14 +58,28 @@ export default function StatusBar() {
 }
 
 function IdleStatus() {
+  const rockets = useRockets()
+  const rocket = useSelectedRocket()
   return (
     <>
       <span className="h-2 w-2 rounded-full bg-muted-foreground/30" />
       <span className="text-xs text-muted-foreground">No active flight</span>
       <div className="flex-1" />
+      {rockets.length > 1 ? (
+        <Combobox
+          className="w-44 [&_input]:py-1 [&_input]:text-xs"
+          label="Rocket"
+          value={rocket!.id}
+          options={rockets.map(r => ({ value: r.id, label: r.name }))}
+          onChange={selectRocket}
+        />
+      ) : (
+        <span className="max-w-[16rem] truncate text-xs text-muted-foreground">{rocket?.name}</span>
+      )}
       <button
         onClick={openStartFlightDialog}
-        className={cn(smallButton, 'border-transparent bg-primary text-primary-foreground hover:opacity-90')}
+        disabled={!rocket}
+        className={cn(smallButton, 'disabled:opacity-50 border-transparent bg-primary text-primary-foreground hover:opacity-90')}
       >
         Start flight
       </button>
@@ -83,7 +99,7 @@ function DeviceStatus({ device, freshness }: { device: Device; freshness: Freshn
   )
 }
 
-function FlightStatus({ flight: { name, startedAt, devices }, freshness }: { flight: FlightInfo; freshness: FreshnessById }) {
+function FlightStatus({ flight: { name, rocket, startedAt, devices }, freshness }: { flight: FlightInfo; freshness: FreshnessById }) {
   const [ending, setEnding] = useState(false)
   const elapsed = Date.now() - new Date(startedAt).getTime()
 
@@ -96,6 +112,7 @@ function FlightStatus({ flight: { name, startedAt, devices }, freshness }: { fli
       <span className="max-w-[16rem] truncate text-xs font-medium" title={name}>
         {name}
       </span>
+      {rocket && <span className="max-w-[10rem] truncate text-xs text-muted-foreground" title={rocket.name}>{rocket.name}</span>}
       <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatDuration(Math.max(0, elapsed))}</span>
 
       <span className="mx-1 h-4 w-px bg-border" />

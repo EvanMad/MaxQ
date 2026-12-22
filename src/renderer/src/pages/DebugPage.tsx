@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLinks } from '@/state/devices'
+import { useLinks } from '@/state/rockets'
 import { useTelemetry, type ParsedFrame } from '@/state/telemetry'
 import { cn } from '@/lib/utils'
 
