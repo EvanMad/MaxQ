@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Device } from '@shared/device'
 
 // The map panel pulls in MapLibre, which needs a browser; these tests only need the panel specs.
 vi.mock('@/components/TrackMap', () => ({ TrackMap: () => null }))
 
-const { sanitizePages, sanitizePanels, starterPages, cleanName } = await import('./pageData')
+const { copyPages, sanitizePages, sanitizePanels, starterPages, cleanName } = await import('./pageData')
 const { overlaps } = await import('./layout')
+const { panelType } = await import('./panels')
+const { driverById } = await import('@shared/drivers')
 
 const panel = (o: object) => ({ id: 'a', kind: 'chart', x: 0, y: 0, w: 6, h: 5, config: { field: 'snr', window: '60' }, ...o })
 
@@ -28,14 +31,9 @@ describe('sanitizePanels', () => {
     expect(overlaps(out[0], out[1])).toBe(false)
   })
 
-  it("keeps the panel's device, but not one that isn't set up here when importing", () => {
-    expect(sanitizePanels([panel({ device: 'f1' })])).toEqual([panel({ device: 'f1' })])
+  it("keeps the panel's device", () => {
+    expect(sanitizePanels([panel({ device: 'f1', driver: 'fluctus' })])).toEqual([panel({ device: 'f1' })])
     expect(sanitizePanels([panel({ device: 7 })])[0]).not.toHaveProperty('device')
-    const [a, b] = sanitizePanels([panel({ device: 'f1' }), panel({ device: 'f2', y: 9 })], { freshIds: true, devices: ['f1'] })
-    expect([a.device, b.device]).toEqual(['f1', undefined])
-    const other = panel({ device: 'f2', driver: 'fluctus' })
-    expect(sanitizePanels([other], { freshIds: true, devices: ['f1'] })[0]).toMatchObject({ device: 'f2', driver: 'fluctus' })
-    expect(sanitizePanels([panel({ device: 'f1', driver: '?' })])).toEqual([panel({ device: 'f1' })])
   })
 
   it('replaces duplicate ids, and every id when asked', () => {
@@ -58,6 +56,12 @@ describe('sanitizePages', () => {
     expect(page.panels).toHaveLength(1)
   })
 
+  it('gives pages from before there were rockets to the first, and imported ones to the rocket asked for', () => {
+    const file = [{ id: 'p' }, { id: 'q', rocket: 'r1' }]
+    expect(sanitizePages(file)!.map(p => p.rocket)).toEqual(['reperix', 'r1'])
+    expect(sanitizePages(file, { rocket: 'r2' })!.map(p => p.rocket)).toEqual(['r2', 'r2'])
+  })
+
   it('gives imported pages new ids, so importing twice never clashes', () => {
     const file = [{ id: 'p', name: 'Recovery', icon: 'map', panels: [panel({})] }]
     const a = sanitizePages(file, { freshIds: true })!
@@ -68,16 +72,42 @@ describe('sanitizePages', () => {
   })
 })
 
+const device = (id: string, driver: string): Device => ({ id, name: id, driver, settings: {} })
+const REP = device('rep', 'reperix')
+const FLU = device('flu', 'fluctus')
+const ROCKETS = [[REP], [FLU], [REP, FLU], [REP, device('rep2', 'reperix')], [REP, FLU, device('f2', 'fluctus'), device('f3', 'fluctus')], []]
+
 describe('starter pages', () => {
-  it('are Tracking and Map, and take an earlier Tracking layout', () => {
-    expect(starterPages().map(p => p.name)).toEqual(['Tracking', 'Map'])
-    const old = sanitizePanels([panel({})])
-    expect(starterPages(old)[0].panels).toBe(old)
+  it('have only panels that their device can fill', () => {
+    for (const devices of ROCKETS) {
+      for (const { device: id, kind, config } of starterPages('r', devices).flatMap(p => p.panels)) {
+        const shown = id === undefined ? devices : devices.filter(d => d.id === id)
+        if (id !== undefined) expect(shown).toHaveLength(1)
+        for (const d of shown) expect(panelType(kind).supports(driverById(d.driver)!, config)).toBe(true)
+      }
+    }
   })
 
-  it('pass their own checks unchanged', () => {
-    const pages = starterPages()
-    expect(sanitizePages(JSON.parse(JSON.stringify(pages)))).toEqual(pages)
+  it('have a panel for the altitude of each of several devices', () => {
+    const [tracking] = starterPages('r', [REP, device('rep2', 'reperix')])
+    expect(tracking.panels.filter(p => p.kind === 'altitude').map(p => p.device)).toEqual(['rep', 'rep2'])
+  })
+
+  it('pass their own checks unchanged, with nothing overlapping', () => {
+    for (const devices of ROCKETS) {
+      const pages = starterPages('r', devices)
+      expect(sanitizePages(JSON.parse(JSON.stringify(pages)))).toEqual(pages)
+    }
+  })
+})
+
+describe('copyPages', () => {
+  it("points the copy's panels at the copy's devices", () => {
+    const pages = starterPages('r', [REP, FLU])
+    const copy = copyPages(pages, 'r2', new Map([['rep', 'a'], ['flu', 'b']]))
+    expect(copy.every((p, i) => p.rocket === 'r2' && p.id !== pages[i].id)).toBe(true)
+    const devices = (list: typeof pages) => list.flatMap(p => p.panels.map(q => q.device))
+    expect(devices(copy)).toEqual(devices(pages).map(d => ({ rep: 'a', flu: 'b' })[d!]))
   })
 })
 

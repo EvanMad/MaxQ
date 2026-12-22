@@ -1,11 +1,11 @@
-import type { Device } from '@shared/device'
+import type { FlightSource } from '@shared/device'
 import { FRAME_HISTORY_LIMIT, REPLAY_SPEEDS, type FrameRow, type ReplayState } from '@shared/ipc'
 import type { Recording } from './recording'
 
 export interface ReplayOutput {
   frame(row: FrameRow): void
   /** Replace the frames on screen; null means go back to the flight log. */
-  reset(contents: { devices: readonly Device[]; frames: FrameRow[] } | null): void
+  reset(contents: { source: FlightSource; frames: FrameRow[] } | null): void
   state(state: ReplayState): void
 }
 
@@ -40,7 +40,7 @@ export class ReplayService {
     this.rec = rec
     this.playing = false
     this.moveTo(0)
-    this.out.reset({ devices: rec.devices, frames: [] })
+    this.out.reset({ source: rec.source, frames: [] })
     this.emitState(true)
   }
 
@@ -48,7 +48,7 @@ export class ReplayService {
     if (!this.rec || this.playing) return
     if (this.position >= this.rec.frames.length) {
       this.moveTo(0) // finished: start again
-      this.out.reset({ devices: this.rec.devices, frames: [] })
+      this.out.reset({ source: this.rec.source, frames: [] })
     }
     this.playing = true
     this.lastWall = Date.now()
@@ -68,7 +68,7 @@ export class ReplayService {
     if (!this.rec || !Number.isInteger(position)) return
     const pos = Math.min(Math.max(position, 0), this.rec.frames.length)
     this.moveTo(pos)
-    this.out.reset({ devices: this.rec.devices, frames: this.rec.frames.slice(Math.max(0, pos - FRAME_HISTORY_LIMIT * this.rec.devices.length), pos) })
+    this.out.reset({ source: this.rec.source, frames: this.rec.frames.slice(Math.max(0, pos - FRAME_HISTORY_LIMIT * this.rec.source.devices.length), pos) })
     if (this.playing) {
       this.stopTimer()
       this.tick()

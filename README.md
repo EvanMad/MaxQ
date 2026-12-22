@@ -58,9 +58,10 @@ src/
     state/rockets.ts   the rockets, which is selected, and their links, as the main process reports them
     state/replay.ts    replay progress, as the main process reports it
     state/flight.ts    the active flight, as the main process reports it
+    state/currentRocket.ts  whose views are shown, and its devices' data
     routes.ts          the fixed pages: Flights, Rockets, Maps, Debug, Settings
     lib/settings.ts    persisted settings
-    pages/dashboard/   user pages: panels on a grid, saved to layouts.json
+    pages/dashboard/   each rocket's views: panels on a grid, saved to layouts.json
       panelDevice.ts   which device's data a panel shows
       panels/          the kinds of panel, and what each needs a device to send
     pages/             the fixed pages
@@ -120,11 +121,16 @@ them, and exports any of them to CSV for analysis.
 The other files in `data/` (`reperix_packets.db`, `packets.db`, the CSVs) are
 from before flights existed. The app doesn't open them.
 
-## Pages
+## Views
 
-The sidebar's own pages are kept in `layouts.json` in the user data folder.
-Settings → Pages exports and imports them, and a page's right-click menu exports
-one page. The format is in [docs/layout-format.md](docs/layout-format.md).
+The sidebar's own pages are the current rocket's views, `Dashboard` in the code: that of the
+flight or replay on screen or, with neither, the one selected. A new rocket gets starter views
+for what its flight computers send. A replay of a rocket that isn't set up here shows starter
+views too, until *Add rocket*. Panels refer to the rocket's devices, so the same view
+works for all its flights.
+
+They are kept in `layouts.json` in the user data folder. Settings → Views exports and
+imports them, and a view's right-click menu exports it. The format is in [docs/layout-format.md](docs/layout-format.md).
 
 ## Maps
 

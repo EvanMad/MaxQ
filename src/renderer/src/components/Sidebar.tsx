@@ -10,6 +10,8 @@ import { PAGE_ICONS, dashboards, type Dashboard } from '@/pages/dashboard/store'
 
 interface SidebarProps {
   pages: readonly Dashboard[]
+  /** The pages can't be changed, or added to. */
+  locked: boolean
   activePage: PageId
   onNavigate: (page: PageId) => void
   onNewPage: () => void
@@ -49,11 +51,13 @@ function NavButton({ icon: Icon, label, active, onClick, onContextMenu }: {
 function SortableList<T extends { id: string }>({
   items,
   onMove,
+  locked = false,
   children,
 }: {
   items: readonly T[]
   /** Called with the item's new index once dropped. */
   onMove: (id: string, index: number) => void
+  locked?: boolean
   children: (item: T) => React.ReactNode
 }) {
   const [dragging, setDragging] = useState<string | null>(null)
@@ -79,7 +83,7 @@ function SortableList<T extends { id: string }>({
   return items.map((item, i) => (
     <div
       key={item.id}
-      draggable
+      draggable={!locked}
       className={cn('relative', dragging === item.id && 'opacity-40')}
       onDragStart={e => {
         e.dataTransfer.effectAllowed = 'move'
@@ -101,7 +105,7 @@ function SortableList<T extends { id: string }>({
   ))
 }
 
-export default function Sidebar({ pages, activePage, onNavigate, onNewPage, onEditPage, onDeletePage }: SidebarProps) {
+export default function Sidebar({ pages, locked, activePage, onNavigate, onNewPage, onEditPage, onDeletePage }: SidebarProps) {
   const [order, setOrder] = useSetting('sidebarOrder')
   const routes = orderRoutes(order)
   /** The user page whose right-click menu is open, and where. */
@@ -122,7 +126,7 @@ export default function Sidebar({ pages, activePage, onNavigate, onNewPage, onEd
       </div>
 
       <nav className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
-        <SortableList items={pages} onMove={dashboards.move}>
+        <SortableList items={pages} onMove={dashboards.move} locked={locked}>
           {p => (
             <NavButton
               icon={PAGE_ICONS[p.icon]}
@@ -131,19 +135,22 @@ export default function Sidebar({ pages, activePage, onNavigate, onNewPage, onEd
               onClick={() => onNavigate(p.id)}
               onContextMenu={e => {
                 e.preventDefault()
+                if (locked) return
                 setMenu({ id: p.id, x: e.clientX, y: e.clientY })
               }}
             />
           )}
         </SortableList>
-        <button
-          onClick={onNewPage}
-          title="New page"
-          aria-label="New page"
-          className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-sidebar-border text-muted-foreground transition-colors hover:border-sidebar-foreground/40 hover:text-sidebar-foreground"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
+        {!locked && (
+          <button
+            onClick={onNewPage}
+            title="New view"
+            aria-label="New view"
+            className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-sidebar-border text-muted-foreground transition-colors hover:border-sidebar-foreground/40 hover:text-sidebar-foreground"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        )}
       </nav>
 
       <div className="flex flex-col items-center gap-1 border-t border-sidebar-border pt-3">
@@ -159,7 +166,7 @@ export default function Sidebar({ pages, activePage, onNavigate, onNewPage, onEd
           onClose={closeMenu}
           items={[
             { label: 'Edit', icon: Pencil, onSelect: () => onEditPage(menu.id) },
-            { label: 'Export…', icon: Download, onSelect: () => void dashboards.export([menu.id]) },
+            { label: 'Export…', icon: Download, onSelect: () => void dashboards.export(pages.filter(p => p.id === menu.id), pages.find(p => p.id === menu.id)?.name ?? '') },
             { label: 'Delete', icon: Trash2, destructive: true, onSelect: () => onDeletePage(menu.id) },
           ]}
         />

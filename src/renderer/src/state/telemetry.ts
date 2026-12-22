@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { FRAME_HISTORY_LIMIT, type FrameRow } from '@shared/ipc'
-import type { Device } from '@shared/device'
+import type { Device, FlightSource } from '@shared/device'
 import { driverById, type Driver, type Telemetry } from '@shared/drivers'
 
 /**
@@ -36,6 +36,8 @@ export interface DeviceData {
 
 /** The devices of the flight or replay on screen, in the order they were set up. Replaced, never mutated. */
 let data: readonly DeviceData[] = []
+/** The flight they are from; null with nothing on screen. */
+let source: FlightSource | null = null
 const listeners = new Set<() => void>()
 let started = false
 
@@ -70,8 +72,9 @@ export function withDevices(list: readonly Device[], from: readonly DeviceData[]
   })
 }
 
-function publish(next: readonly DeviceData[]): void {
+function publish(next: readonly DeviceData[], from = source): void {
   data = next
+  source = from
   listeners.forEach(l => l())
 }
 
@@ -79,18 +82,18 @@ function publish(next: readonly DeviceData[]): void {
 function loadHistory(): void {
   const gen = ++generation
   pending = []
-  publish([])
+  publish([], null)
   window.api
     .getFrames(HISTORY_LIMIT)
-    .catch(() => ({ devices: [] as Device[], frames: [] as FrameRow[] }))
+    .catch(() => ({ source: null, frames: [] as FrameRow[] }))
     .then(loaded => {
       if (gen !== generation) return // reset again since
       const lastId = loaded.frames[0]?.id ?? -Infinity
-      let next = addFrames(withDevices(loaded.devices), [...loaded.frames].reverse(), null)
+      let next = addFrames(withDevices(loaded.source?.devices ?? []), [...loaded.frames].reverse(), null)
       // The load may already include some.
       for (const { row, at } of pending ?? []) if (row.id > lastId) next = addFrames(next, [row], at)
       pending = null
-      publish(next)
+      publish(next, loaded.source)
     })
 }
 
@@ -105,12 +108,12 @@ export function startTelemetry(): void {
       if (event.frames) {
         generation++
         pending = null
-        publish(addFrames(withDevices(event.devices), event.frames, null))
+        publish(addFrames(withDevices(event.source.devices), event.frames, null), event.source)
       } else {
         loadHistory()
       }
     } else if (event.type === 'devices') {
-      if (!pending) publish(withDevices(event.devices, data)) // a load brings its own
+      if (!pending) publish(withDevices(event.devices, data), source && { ...source, devices: event.devices }) // a load brings its own
     } else if (pending) {
       pending.push({ row: event.frame, at: Date.now() }) // read once its device is known
     } else {
@@ -147,4 +150,9 @@ export function msSince(ts: string, until = new Date().toISOString().slice(11, 2
 /** Everything received in the flight or replay on screen, by device. Never mix two devices' values. */
 export function useTelemetry(): readonly DeviceData[] {
   return useSyncExternalStore(subscribe, () => data)
+}
+
+/** The flight that telemetry is from: the active one, the last one, or the replay's. Null with nothing on screen. */
+export function useTelemetrySource(): FlightSource | null {
+  return useSyncExternalStore(subscribe, () => source)
 }

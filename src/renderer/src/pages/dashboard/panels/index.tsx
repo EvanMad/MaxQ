@@ -85,7 +85,13 @@ export const PANEL_TYPES = {
   altitude: {
     label: 'Altitude', icon: ArrowUpFromLine, size: { w: 6, h: 6 }, min: { w: 3, h: 3 }, options: [WINDOW],
     supports: sends('altitude'),
-    render: ([d], c) => mainPanel(d, c, 'altitude', 'maxAltitude', 'agl', 'AGL '),
+    several: true,
+    render: (data, c) =>
+      data.length > 1 ? (
+        <ComparePanel data={data} series={seriesByKey('altitude')} seconds={Number(c.window)} />
+      ) : (
+        mainPanel(data[0], c, 'altitude', 'maxAltitude', 'agl', 'AGL ')
+      ),
   },
   speed: {
     label: 'Speed', icon: Gauge, size: { w: 6, h: 6 }, min: { w: 3, h: 3 }, options: [WINDOW],

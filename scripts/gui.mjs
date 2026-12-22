@@ -33,7 +33,7 @@ export async function openApp({ theme = 'light' } = {}) {
   window.on('pageerror', e => console.error('page error:', e.message))
   await window.evaluate(t => localStorage.setItem('theme', t), theme)
   await window.reload()
-  await window.waitForSelector('nav')
+  await window.waitForSelector('aside')
 
   return {
     app,

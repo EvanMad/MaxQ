@@ -1,10 +1,10 @@
-import { useSyncExternalStore } from 'react'
-import type { Device } from '@shared/device'
+import { useMemo, useSyncExternalStore } from 'react'
+import { FIRST_ROCKET, type Device, type Rocket } from '@shared/device'
 import type { Driver } from '@shared/drivers'
 import { firstFit, settle } from './layout'
 import { panelConfig, panelType, type PanelKind } from './panels'
 import {
-  PAGE_NAME_MAX, cleanName, newId, sanitizePages, sanitizePanels, starterPages,
+  PAGE_NAME_MAX, cleanName, copyPages, newId, sanitizePages, sanitizePanels, starterPages,
   type Dashboard, type PageIcon, type PanelItem,
 } from './pageData'
 
@@ -12,7 +12,7 @@ export { PAGE_ICONS, PAGE_NAME_MAX } from './pageData'
 export type { Dashboard, PageIcon, PanelItem } from './pageData'
 
 /**
- * The user's pages while the app runs. Kept in layouts.json by the main
+ * Every rocket's views while the app runs ("pages" in the code). Kept in layouts.json by the main
  * process (see docs/layout-format.md); every change is saved straight away.
  */
 
@@ -32,6 +32,8 @@ function readOldJson(key: string): unknown {
 const listeners = new Set<() => void>()
 /** Why layouts.json couldn't be used this run, if it couldn't. */
 let loadProblem: string | null = null
+/** There were no usable pages in layouts.json, so rockets get starter views. */
+let noFile = false
 
 function save(next: readonly Dashboard[]): void {
   void window.api.layouts.save([...next]).then(res => {
@@ -47,14 +49,16 @@ function save(next: readonly Dashboard[]): void {
 function initialPages(): readonly Dashboard[] {
   const loaded = window.api.layouts.load()
   if (loaded.pages) return sanitizePages(loaded.pages) ?? []
+  noFile = true
   if (loaded.error) {
     loadProblem = loaded.error
     console.warn(`Pages: ${loaded.error}`)
   }
-  const first =
-    sanitizePages(readOldJson(OLD_PAGES_KEY)) ?? starterPages(sanitizePanels(readOldJson(OLD_TRACKING_KEY)))
-  save(first) // saved straight away, so starter pages keep their ids from run to run
-  return first
+  const old = sanitizePages(readOldJson(OLD_PAGES_KEY))
+  if (old) return old
+  const panels = sanitizePanels(readOldJson(OLD_TRACKING_KEY))
+  if (panels.length === 0) return []
+  return starterPages(FIRST_ROCKET.id, FIRST_ROCKET.devices).map((p, i) => (i === 0 ? { ...p, panels } : p))
 }
 
 let pages: readonly Dashboard[] = initialPages()
@@ -69,12 +73,27 @@ function update(id: string, change: (page: Dashboard) => Dashboard): void {
   commit(pages.map(p => (p.id === id ? change(p) : p)))
 }
 
-/** The user's pages, in sidebar order. */
-export function usePages(): readonly Dashboard[] {
-  return useSyncExternalStore(
+/** A rocket's views, in sidebar order. */
+export function usePages(rocket: string | undefined): readonly Dashboard[] {
+  const all = useSyncExternalStore(
     l => (listeners.add(l), () => listeners.delete(l)),
     () => pages,
   )
+  return useMemo(() => all.filter(p => p.rocket === rocket), [all, rocket])
+}
+
+/** Whether there are views from before there were rockets, and so a rocket to make for them. */
+export function hasPages(): boolean {
+  return pages.length > 0
+}
+
+/** Once the rockets are known: every one has views, unless the user deleted them, and every view a rocket. */
+export function matchPages(rockets: readonly Rocket[]): void {
+  if (rockets.length === 0) return
+  // Only if rockets.json was lost: removing a rocket removes its views.
+  const kept = pages.map(p => (rockets.some(r => r.id === p.rocket) ? p : { ...p, rocket: rockets[0].id }))
+  const added = noFile ? rockets.filter(r => !kept.some(p => p.rocket === r.id)).flatMap(r => starterPages(r.id, r.devices)) : []
+  if (noFile || kept.some((p, i) => p !== pages[i])) commit([...kept, ...added])
 }
 
 /** Why the saved pages couldn't be loaded this run, e.g. a damaged file that was set aside. */
@@ -83,10 +102,23 @@ export function pagesLoadProblem(): string | null {
 }
 
 export const dashboards = {
-  /** Adds an empty page at the end, returning its id. */
-  create(): string {
+  /** Adds the views a new rocket starts with. */
+  addRocket(rocket: Rocket): void {
+    commit([...pages, ...starterPages(rocket.id, rocket.devices)])
+  },
+  /** Copies a rocket's views to a duplicate of it, whose devices are in the same order. */
+  copyRocket(from: Rocket, to: Rocket): void {
+    const devices = new Map(from.devices.map((d, i) => [d.id, to.devices[i].id]))
+    commit([...pages, ...copyPages(pages.filter(p => p.rocket === from.id), to.id, devices)])
+  },
+  removeRocket(id: string): void {
+    commit(pages.filter(p => p.rocket !== id))
+  },
+
+  /** Adds an empty view at the end, returning its id. */
+  create(rocket: string): string {
     const id = newId()
-    commit([...pages, { id, name: 'New page', icon: 'dashboard', panels: [] }])
+    commit([...pages, { id, rocket, name: 'New view', icon: 'dashboard', panels: [] }])
     return id
   },
   /** Kept as typed, so the field can be cleared while editing; `finishEditing` tidies it. */
@@ -103,24 +135,22 @@ export const dashboards = {
   remove(id: string): void {
     commit(pages.filter(p => p.id !== id))
   },
-  /** Moves a page to `index` in the sidebar. */
+  /** Moves a page to `index` among its rocket's. */
   move(id: string, index: number): void {
     const page = pages.find(p => p.id === id)
     if (!page) return
-    const rest = pages.filter(p => p.id !== id)
-    rest.splice(Math.max(0, Math.min(index, rest.length)), 0, page)
-    commit(rest)
+    const list = pages.filter(p => p.rocket === page.rocket && p.id !== id)
+    list.splice(Math.max(0, Math.min(index, list.length)), 0, page)
+    commit([...pages.filter(p => p.rocket !== page.rocket), ...list])
   },
 
-  /** Exports these pages (all of them by default) to a file the user picks. */
-  export(ids?: readonly string[]) {
-    const chosen = ids ? pages.filter(p => ids.includes(p.id)) : pages
-    const name = chosen.length === 1 ? chosen[0].name : 'Reperix pages'
+  /** Exports these views to a file the user picks. `name` suggests its name. */
+  export(chosen: readonly Dashboard[], name: string) {
     return window.api.layouts.export([...chosen], name)
   },
-  /** Adds the pages in an imported file after the existing ones, with new ids. `devices` are the ids set up here. Returns how many. */
-  import(raw: unknown[], devices: readonly string[]): number {
-    const added = sanitizePages(raw, { freshIds: true, devices }) ?? []
+  /** Adds the views in an imported file after the rocket's own, with new ids. Returns how many. */
+  import(raw: unknown[], rocket: string): number {
+    const added = sanitizePages(raw, { freshIds: true, rocket }) ?? []
     if (added.length > 0) commit([...pages, ...added])
     return added.length
   },
@@ -134,7 +164,7 @@ export const dashboards = {
     const panelId = newId()
     update(id, p => ({
       ...p,
-      panels: settle([...p.panels, { id: panelId, kind, ...firstFit(p.panels, size), ...size, config: panelConfig(kind, {}), ...(device && { device: device.id, driver: device.driver }) }]),
+      panels: settle([...p.panels, { id: panelId, kind, ...firstFit(p.panels, size), ...size, config: panelConfig(kind, {}), ...(device && { device: device.id }) }]),
     }))
     return panelId
   },
@@ -147,10 +177,10 @@ export const dashboards = {
       ...p,
       panels: p.panels.map(panel => {
         if (panel.id !== panelId) return panel
-        const { device: _device, driver: _driver, ...q } = panel
+        const { device: _device, ...q } = panel
         // A value the new device doesn't send goes back to the default.
         const config = !driver || panelType(q.kind).supports(driver, q.config) ? q.config : panelConfig(q.kind, { ...q.config, field: undefined })
-        return { ...q, config, ...(device && { device: device.id, driver: device.driver }) }
+        return { ...q, config, ...(device && { device: device.id }) }
       }),
     }))
   },

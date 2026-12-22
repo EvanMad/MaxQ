@@ -131,7 +131,8 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
 
   ipcMain.handle(IPC.getFrames, (_e, limit: unknown) => {
     const n = typeof limit === 'number' && Number.isInteger(limit) ? limit : 0
-    return { devices: flights.active?.devices ?? [], frames: flights.recent(Math.min(Math.max(n, 0), FRAME_HISTORY_LIMIT)) }
+    const source = flights.active && { rocket: flights.active.rocket, devices: flights.active.devices }
+    return { source, frames: flights.recent(Math.min(Math.max(n, 0), FRAME_HISTORY_LIMIT)) }
   })
 
   // ── Flights ────────────────────────────────────────────────────────────────

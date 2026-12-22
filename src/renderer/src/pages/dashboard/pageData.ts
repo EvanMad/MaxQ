@@ -2,12 +2,13 @@ import {
   Activity, Battery, Compass, Crosshair, Gauge, LayoutDashboard, Map, Mountain, Navigation, Radio, Satellite, Signal,
   type LucideIcon,
 } from 'lucide-react'
+import { FIRST_ROCKET, type Device } from '@shared/device'
 import { driverById } from '@shared/drivers'
 import { fitRect, settle, type Item } from './layout'
 import { isPanelKind, panelConfig, panelType, type PanelKind } from './panels'
 
 /**
- * The user's pages as data: their shape, the starter pages, and the checks
+ * The user's views as data ("pages" in the code and in saved files): their shape, the starter views, and the checks
  * that turn JSON from layouts.json or an imported file into pages the app can
  * show. No side effects, so it can be tested. See docs/layout-format.md.
  */
@@ -18,13 +19,13 @@ export interface PanelItem extends Item {
   config: Record<string, string>
   /** The id of the device it shows; none if it was never set to one. */
   device?: string
-  /** That device's driver, to find one like it in a flight recorded with other devices. */
-  driver?: string
 }
 
-/** A page the user builds from panels. Listed in the sidebar, in order. */
+/** A view the user builds from panels. Listed in the sidebar, in order, while its rocket is the current one. */
 export interface Dashboard {
   id: string
+  /** The id of its rocket. */
+  rocket: string
   name: string
   icon: PageIcon
   panels: PanelItem[]
@@ -55,30 +56,63 @@ export const newId = () => crypto.randomUUID()
 
 type Placed = Omit<PanelItem, 'id' | 'config'> & { config?: Record<string, string> }
 
-const TRACKING: readonly Placed[] = [
-  { kind: 'altitude', x: 0, y: 0, w: 5, h: 6 },
-  { kind: 'map',      x: 5, y: 0, w: 4, h: 12 },
-  { kind: 'roll',     x: 9, y: 0, w: 3, h: 6 },
-  { kind: 'speed',    x: 0, y: 6, w: 5, h: 6 },
-  { kind: 'angle',    x: 9, y: 6, w: 3, h: 6 },
-]
-
-const MAP: readonly Placed[] = [
-  { kind: 'map',   x: 0, y: 0, w: 9, h: 12 },
-  { kind: 'gps',   x: 9, y: 0, w: 3, h: 7 },
-  { kind: 'value', x: 9, y: 7, w: 3, h: 5, config: { field: 'altitude' } },
-]
-
-function place(layout: readonly Placed[]): PanelItem[] {
-  return layout.map(p => ({ ...p, id: newId(), config: panelConfig(p.kind, p.config) }))
+const canFill = (device: Device, kind: PanelKind) => {
+  const driver = driverById(device.driver)
+  return driver !== null && panelType(kind).supports(driver, panelConfig(kind, {}))
 }
 
-/** The pages a new install starts with. `tracking` replaces the Tracking page's panels, e.g. with an earlier version's layout. */
-export function starterPages(tracking: PanelItem[] = []): Dashboard[] {
+/** A row of panels for each device, beside a map of them all, then what only some flight computers send. */
+function trackingLayout(devices: readonly Device[]): Placed[] {
+  const one = devices.length === 1
+  const own = (d: Device, kinds: readonly PanelKind[]) => kinds.filter(k => canFill(d, k)).map(kind => ({ kind, device: d.id }))
+  if (one) {
+    const side = own(devices[0], ['roll', 'angle', 'stage', 'pyros']).slice(0, 2)
+    return [
+      { kind: 'altitude', x: 0, y: 0, w: 5, h: 6 },
+      { kind: 'map', x: 5, y: 0, w: 4, h: 12 },
+      { kind: 'speed', device: devices[0].id, x: 0, y: 6, w: 5, h: 6 },
+      ...side.map((p, i) => ({ ...p, x: 9, y: i * 6, w: 3, h: 6 })),
+    ]
+  }
+  const rows = devices.length * 6
   return [
-    { id: newId(), name: 'Tracking', icon: 'radio', panels: tracking.length > 0 ? tracking : place(TRACKING) },
-    { id: newId(), name: 'Map', icon: 'map', panels: place(MAP) },
+    { kind: 'map', x: 8, y: 0, w: 4, h: Math.max(rows, 6) },
+    ...devices.flatMap((d, i) => own(d, ['altitude', 'speed']).map((p, n) => ({ ...p, x: n * 4, y: i * 6, w: 4, h: 6 }))),
+    ...devices.flatMap(d => own(d, ['roll', 'angle', 'pyros'])).map((p, i) => ({ ...p, x: (i % 4) * 3, y: rows + Math.floor(i / 4) * 6, w: 3, h: 6 })),
   ]
+}
+
+function mapLayout(devices: readonly Device[]): Placed[] {
+  return [
+    { kind: 'map', x: 0, y: 0, w: 9, h: 12 },
+    ...devices.map((d, i): Placed => ({ kind: 'gps', device: d.id, x: 9, y: i * 7, w: 3, h: 7 })),
+    ...(devices.length === 1 ? [{ kind: 'value', device: devices[0].id, x: 9, y: 7, w: 3, h: 5, config: { field: 'altitude' } } as const] : []),
+  ]
+}
+
+/** The views a rocket starts with, for what its devices send. Always the same ids for the same rocket, so one shown again is still the same. */
+export function starterPages(rocket: string, devices: readonly Device[]): Dashboard[] {
+  const page = (key: string, name: string, icon: PageIcon, layout: readonly Placed[]): Dashboard => ({
+    id: `${rocket}:${key}`,
+    rocket,
+    name,
+    icon,
+    panels: settle(layout.map((p, i) => ({ ...p, id: `${rocket}:${key}:${i}`, config: panelConfig(p.kind, p.config) }))),
+  })
+  return [page('tracking', 'Tracking', 'radio', trackingLayout(devices)), page('map', 'Map', 'map', mapLayout(devices))]
+}
+
+/** Copies of a rocket's views for a duplicate of it. `devices`: the id each device has in the copy. */
+export function copyPages(pages: readonly Dashboard[], rocket: string, devices: ReadonlyMap<string, string>): Dashboard[] {
+  return pages.map(p => ({
+    ...p,
+    id: newId(),
+    rocket,
+    panels: p.panels.map(({ device, ...q }) => {
+      const copy = device && devices.get(device)
+      return { ...q, id: newId(), ...(copy && { device: copy }) }
+    }),
+  }))
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -91,12 +125,12 @@ export function cleanName(v: unknown): string {
 export interface SanitizeOptions {
   /** Give every page and panel a new id, as when importing, so nothing clashes with pages already here. */
   freshIds?: boolean
-  /** Forget devices not in this list if their driver isn't given either, as when importing: they mean nothing here. */
-  devices?: readonly string[]
+  /** The rocket to give every page; otherwise its own, or the first one for pages from before there were rockets. */
+  rocket?: string
 }
 
 /** Panels from JSON: unknown kinds dropped, sizes and options made valid, overlaps resolved. */
-export function sanitizePanels(raw: unknown, { freshIds = false, devices }: SanitizeOptions = {}): PanelItem[] {
+export function sanitizePanels(raw: unknown, { freshIds = false }: SanitizeOptions = {}): PanelItem[] {
   if (!Array.isArray(raw)) return []
   const seen = new Set<string>()
   const items = raw.flatMap((p): PanelItem[] => {
@@ -106,9 +140,8 @@ export function sanitizePanels(raw: unknown, { freshIds = false, devices }: Sani
     const id = !freshIds && typeof p.id === 'string' && p.id && !seen.has(p.id) ? p.id : newId()
     seen.add(id)
     const rect = fitRect({ x: x as number, y: y as number, w: w as number, h: h as number }, panelType(p.kind).min)
-    const driver = typeof p.driver === 'string' && driverById(p.driver) ? p.driver : undefined
-    const device = typeof p.device === 'string' && p.device && (!devices || driver || devices.includes(p.device)) ? p.device : undefined
-    return [{ id, kind: p.kind, ...rect, config: panelConfig(p.kind, p.config), ...(device && { device }), ...(device && driver && { driver }) }]
+    const device = typeof p.device === 'string' && p.device ? p.device : undefined
+    return [{ id, kind: p.kind, ...rect, config: panelConfig(p.kind, p.config), ...(device && { device }) }]
   })
   return settle(items)
 }
@@ -121,8 +154,10 @@ export function sanitizePages(raw: unknown, options: SanitizeOptions = {}): Dash
     if (!isObject(p)) return []
     const id = !options.freshIds && typeof p.id === 'string' && p.id && !seen.has(p.id) ? p.id : newId()
     seen.add(id)
+    const rocket = options.rocket ?? (typeof p.rocket === 'string' && p.rocket ? p.rocket : FIRST_ROCKET.id)
     return [{
       id,
+      rocket,
       name: cleanName(p.name),
       icon: isPageIcon(p.icon) ? p.icon : 'dashboard',
       panels: sanitizePanels(p.panels, options),

@@ -6,6 +6,7 @@ import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles, Dialog } from '@/components/ui/Dialog'
 import { BAUD_RATES } from '@/lib/settings'
 import { cn } from '@/lib/utils'
+import { dashboards } from '@/pages/dashboard/store'
 import { useFlight } from '@/state/flight'
 import { saveRockets, selectRocket, useLinks, useRockets, useSelectedRocket } from '@/state/rockets'
 
@@ -38,7 +39,7 @@ export default function RocketsPage() {
   /** The rocket shown in full; the selected one until another is opened, or '' for none. */
   const [opened, setOpened] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const [removing, setRemoving] = useState<{ name: string; remove: () => readonly Rocket[] } | null>(null)
+  const [removing, setRemoving] = useState<{ name: string; remove: () => void } | null>(null)
   const open = opened ?? selected?.id
 
   const scan = useCallback(async () => {
@@ -51,13 +52,24 @@ export default function RocketsPage() {
   }, [])
   useEffect(() => void scan(), [scan])
 
-  const save = async (next: readonly Rocket[]) => setError(await saveRockets(next))
+  /** Returns whether it was saved. */
+  async function save(next: readonly Rocket[]): Promise<boolean> {
+    const problem = await saveRockets(next)
+    setError(problem)
+    return problem === null
+  }
   const changed = (id: string, change: Partial<Rocket>) => rockets.map(r => (r.id === id ? { ...r, ...change } : r))
 
-  function add(rocket: Rocket) {
-    void save([...rockets, rocket])
+  async function add(rocket: Rocket, copyOf?: Rocket) {
+    if (!(await save([...rockets, rocket]))) return
+    if (copyOf) dashboards.copyRocket(copyOf, rocket)
+    else dashboards.addRocket(rocket)
     if (!flight) selectRocket(rocket.id)
     setOpened(rocket.id)
+  }
+
+  async function remove(id: string) {
+    if (await save(rockets.filter(r => r.id !== id))) dashboards.removeRocket(id)
   }
 
   return (
@@ -85,15 +97,18 @@ export default function RocketsPage() {
               onToggle={() => setOpened(open === r.id ? '' : r.id)}
               onChange={change => void save(changed(r.id, change))}
               onDuplicate={() =>
-                add({
-                  id: crypto.randomUUID(),
-                  name: `${r.name} copy`.slice(0, ROCKET_NAME_MAX),
-                  devices: r.devices.map(d => ({ ...d, id: crypto.randomUUID() })),
-                })
+                void add(
+                  {
+                    id: crypto.randomUUID(),
+                    name: `${r.name} copy`.slice(0, ROCKET_NAME_MAX),
+                    devices: r.devices.map(d => ({ ...d, id: crypto.randomUUID() })),
+                  },
+                  r,
+                )
               }
-              onRemove={() => setRemoving({ name: r.name, remove: () => rockets.filter(o => o.id !== r.id) })}
+              onRemove={() => setRemoving({ name: r.name, remove: () => void remove(r.id) })}
               onRemoveDevice={d =>
-                setRemoving({ name: d.name, remove: () => changed(r.id, { devices: r.devices.filter(o => o.id !== d.id) }) })
+                setRemoving({ name: d.name, remove: () => void save(changed(r.id, { devices: r.devices.filter(o => o.id !== d.id) })) })
               }
             />
           ))}
@@ -105,7 +120,7 @@ export default function RocketsPage() {
         </div>
       </div>
 
-      {creating && <NewRocketDialog onClose={() => setCreating(false)} onCreate={add} />}
+      {creating && <NewRocketDialog onClose={() => setCreating(false)} onCreate={rocket => void add(rocket)} />}
 
       <Dialog open={!!removing} onClose={() => setRemoving(null)} title={`Remove “${removing?.name}”?`}>
         <div className="flex justify-end gap-2">
@@ -113,7 +128,7 @@ export default function RocketsPage() {
           <button
             className={buttonStyles.destructive}
             onClick={() => {
-              void save(removing!.remove())
+              removing!.remove()
               setRemoving(null)
             }}
           >

@@ -9,7 +9,7 @@ function recording(count: number, gap = 500): Recording {
   const frames: FrameRow[] = Array.from({ length: count }, (_, i) => ({
     id: i + 1, ts: '00:00:00.000', device: 'reperix', raw: '',
   }))
-  return { name: 'test.db', devices: [FIRST_DEVICE], frames, offsets: frames.map((_, i) => i * gap) }
+  return { name: 'test.db', source: { rocket: null, devices: [FIRST_DEVICE] }, frames, offsets: frames.map((_, i) => i * gap) }
 }
 
 function harness() {

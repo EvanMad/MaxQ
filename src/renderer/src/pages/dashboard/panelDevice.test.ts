@@ -4,7 +4,7 @@ import { withDevices } from '@/state/telemetry'
 // The map panel pulls in MapLibre, which needs a browser; these tests only need the panel specs.
 vi.mock('@/components/TrackMap', () => ({ TrackMap: () => null }))
 
-const { deviceFor, panelSource } = await import('./panelDevice')
+const { panelSource } = await import('./panelDevice')
 const { PANEL_TYPES, panelConfig, panelOptions, panelType } = await import('./panels')
 const { driverById } = await import('@shared/drivers')
 type Kind = keyof typeof PANEL_TYPES
@@ -14,9 +14,9 @@ const data = (...list: ReturnType<typeof device>[]) => withDevices(list).map(d =
 const rep = device('rep', 'reperix')
 const flu = device('flu', 'fluctus')
 
-/** What the panel shows, in brief. */
-function source(kind: Kind, devices: ReturnType<typeof data>, set?: string, config = {}) {
-  const s = panelSource({ kind, config: panelConfig(kind, config), device: set }, devices, new Map([['gone', { ...device('gone', 'fluctus'), name: 'Old one' }]]))
+/** What the panel shows, in brief. All the devices are in the flight unless `inFlight` says. */
+function source(kind: Kind, devices: ReturnType<typeof data>, set?: string, config = {}, inFlight = devices.map(d => d.device.id)) {
+  const s = panelSource({ kind, config: panelConfig(kind, config), device: set }, devices, new Set(inFlight))
   if ('problem' in s) return s.problem
   return 'choose' in s ? { choose: s.choose.map(d => d.device.id) } : s.show.map(d => d.device.id)
 }
@@ -27,46 +27,36 @@ describe('panelSource', () => {
   })
 
   it('asks when it could be either, but not when only one can fill it', () => {
-    expect(source('altitude', data(rep, flu))).toEqual({ choose: ['rep', 'flu'] })
+    expect(source('stage', data(rep, flu))).toEqual({ choose: ['rep', 'flu'] })
     expect(source('roll', data(rep, flu))).toEqual(['rep'])
     expect(source('pyros', data(rep, flu))).toEqual(['flu'])
     expect(source('value', data(rep, flu), undefined, { field: 'sats' })).toEqual(['rep'])
   })
 
-  it('shows every device that sends it on maps and charts', () => {
+  it('shows every device that sends it on maps, charts and altitudes', () => {
+    expect(source('altitude', data(rep, flu))).toEqual(['rep', 'flu'])
     expect(source('map', data(rep, flu))).toEqual(['rep', 'flu'])
     expect(source('chart', data(rep, flu), undefined, { field: 'altitude' })).toEqual(['rep', 'flu'])
     expect(source('chart', data(rep, flu), undefined, { field: 'fluctus.pyroA' })).toEqual(['flu'])
     expect(source('map', data(rep, flu), 'flu')).toEqual(['flu'])
   })
 
+  it('shows two of the same type each in its own panel', () => {
+    const two = data(rep, device('rep2', 'reperix'))
+    expect([source('altitude', two, 'rep'), source('altitude', two, 'rep2')]).toEqual([['rep'], ['rep2']])
+    expect(source('altitude', two, undefined, {}, ['rep2'])).toEqual(['rep2'])
+  })
+
+  it('is as if never set to one when its device is removed from the rocket', () => {
+    expect(source('pyros', data(rep, flu), 'removed')).toEqual(['flu'])
+    expect(source('stage', data(rep, flu), 'removed')).toEqual({ choose: ['rep', 'flu'] })
+  })
+
   it("never shows another device's data in place of a missing one", () => {
-    expect(source('altitude', data(rep), 'gone')).toBe('Old one isn’t in this flight')
-    expect(source('map', data(rep, flu), 'unknown')).toBe('Device isn’t in this flight')
+    expect(source('altitude', data(rep, flu), 'flu', {}, ['rep'])).toBe('FLU isn’t in this flight')
     expect(source('roll', data(rep, flu), 'flu')).toBe('Not sent by FLU')
     expect(source('roll', data(flu))).toBe('Not sent by FLU')
     expect(source('map', [])).toBe('No devices')
-  })
-})
-
-describe('deviceFor', () => {
-  const mine = device('mine', 'fluctus')
-  const spare = device('spare', 'fluctus')
-  const setUp = new Map([rep, mine, spare].map(d => [d.id, d]))
-  const find = (panel: { device?: string; driver?: string }, ...flight: ReturnType<typeof device>[]) =>
-    deviceFor(panel, data(...flight), setUp)?.device.id ?? null
-
-  it("finds the same kind in a recording made with someone else's devices, and back again", () => {
-    expect(find({ device: 'mine' }, rep, flu)).toBe('flu')
-    expect(find({ device: 'flu', driver: 'fluctus' }, rep, mine)).toBe('mine')
-  })
-  it('never takes one device set up here for another', () => {
-    expect(find({ device: 'mine', driver: 'fluctus' }, rep, spare)).toBeNull()
-  })
-  it("doesn't guess between two, or across kinds", () => {
-    expect(find({ device: 'mine' }, flu, device('flu2', 'fluctus'))).toBeNull()
-    expect(find({ device: 'mine' }, rep)).toBeNull()
-    expect(find({ device: 'flu' }, rep, mine)).toBeNull() // kind not saved
   })
 })
 
