@@ -11,9 +11,11 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 
 const api: GseApi = {
   listSerialPorts: () => ipcRenderer.invoke(IPC.listPorts),
+  rockets: {
+    get: () => ipcRenderer.invoke(IPC.rocketsGet),
+    save: rockets => ipcRenderer.invoke(IPC.rocketsSave, rockets),
+  },
   devices: {
-    get: () => ipcRenderer.invoke(IPC.devicesGet),
-    save: devices => ipcRenderer.invoke(IPC.devicesSave, devices),
     connect: id => ipcRenderer.invoke(IPC.connect, id),
     disconnect: id => ipcRenderer.invoke(IPC.disconnect, id),
     getLinks: () => ipcRenderer.invoke(IPC.linksGet),

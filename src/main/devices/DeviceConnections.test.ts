@@ -29,7 +29,7 @@ vi.mock('serialport', () => ({ SerialPort: FakePort }))
 const { DeviceConnections, findPort } = await import('./DeviceConnections')
 
 const device = (id: string, port: string, driver = 'reperix', usb: string | null = null): DeviceConfig => ({
-  id, name: id, driver, settings: {}, enabled: true, port, usb, baud: 115200,
+  id, name: id, driver, settings: {}, port, usb, baud: 115200,
 })
 const REPERIX = `RB${'00'.repeat(40)}|Grssi-60/Gsnr7`
 const FLUCTUS = 'FB3E00070100BEDD01000000000000006C00AA89109CFF00650000000000000000000E53000000|Grssi-65/Gsnr6'

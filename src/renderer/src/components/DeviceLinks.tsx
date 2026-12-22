@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plug, PlugZap, RotateCw } from 'lucide-react'
 import type { Device, Link } from '@shared/device'
 import { cn } from '@/lib/utils'
-import { useLinks } from '@/state/devices'
+import { useLinks } from '@/state/rockets'
 import type { Freshness } from '@/state/freshness'
 import { formatLength } from '@/state/replay'
 
