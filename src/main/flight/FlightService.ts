@@ -96,7 +96,7 @@ export class FlightService {
     const stem = base.slice(0, -RECORDING_EXTENSION.length)
     for (let n = 2; existsSync(path); n++) path = join(this.opts.dir, `${stem}-${n}${RECORDING_EXTENSION}`)
 
-    const meta: FlightMeta = { name, notes, startedAt: at.toISOString(), endedAt: null, devices: devices.map(toDevice) }
+    const meta: FlightMeta = { name, notes, startedAt: at.toISOString(), endedAt: null, location: '', rocket: null, devices: devices.map(toDevice) }
     this.current = { store: RpdWriter.create(path, meta), path, meta, frames: 0 }
     this.emit()
     return this.active!

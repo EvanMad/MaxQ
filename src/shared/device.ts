@@ -28,6 +28,12 @@ export interface PortInfo {
 export const DEFAULT_BAUD = 115200
 export const DEVICE_NAME_MAX = 40
 
+/** The rocket a flight was of, as a recording names it. */
+export interface RocketRef {
+  id: string
+  name: string
+}
+
 /** The only device before there could be several. Recordings from then are taken as coming from it. */
 export const FIRST_DEVICE: Device = { id: 'reperix', name: 'Reperix', driver: 'reperix', settings: {} }
 

@@ -46,9 +46,20 @@ Exactly one row, with `id` 1.
 |---|---|---|
 | `id` | `INTEGER PRIMARY KEY CHECK (id = 1)` | always 1 |
 | `name` | `TEXT NOT NULL`, not empty | the flight's name, as the user gave it (the app allows up to 100 characters) |
-| `notes` | `TEXT NOT NULL DEFAULT ''` | free-text details: location, vehicle, motor, weather… (the app allows up to 5000 characters) |
+| `notes` | `TEXT NOT NULL DEFAULT ''` | free-text details: motor, weather… (the app allows up to 5000 characters) |
 | `started_at` | `TEXT NOT NULL` | when recording started, UTC, ISO 8601 with milliseconds: `2026-06-19T13:22:30.000Z` |
 | `ended_at` | `TEXT`, nullable | when recording ended, same format; `NULL` until the flight is ended |
+| `location` | `TEXT NOT NULL DEFAULT ''` | where it was launched, as the user gave it (the app allows up to 100 characters) |
+
+### `rocket`
+
+The rocket flown: one row, with `id` 1, or none if it isn't known.
+
+| Column | Type | |
+|---|---|---|
+| `id` | `INTEGER PRIMARY KEY CHECK (id = 1)` | always 1 |
+| `uid` | `TEXT NOT NULL` | the app's own id for it, the same in every flight it makes |
+| `name` | `TEXT NOT NULL` | its name when it was flown |
 
 ### `devices`
 
@@ -140,7 +151,7 @@ A writer:
 
 1. Creates the file exclusively, never overwriting an existing one.
 2. Sets `application_id` and `user_version`, then switches to WAL.
-3. Creates the tables and inserts the `flight` and `devices` rows, in one transaction.
+3. Creates the tables and inserts the `flight`, `rocket` and `devices` rows, in one transaction.
 4. Inserts one `frames` row per message as it arrives.
 5. To end: sets `ended_at`, sets `journal_mode = DELETE` and closes.
 
@@ -158,8 +169,8 @@ readers refuse versions newer than they know.
 
 ### Version 1
 
-`user_version` is `1`. There is no `devices` table: the flight has one device, a
-Reperix. `flight` is as above. `frames` has only its telemetry packets, taken apart:
+`user_version` is `1`. There is no `rocket` or `devices` table: the flight has
+one device, a Reperix, on an unnamed rocket. `flight` is as above, without `location`. `frames` has only its telemetry packets, taken apart:
 
 | Column | Type | |
 |---|---|---|

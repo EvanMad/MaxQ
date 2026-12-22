@@ -4,7 +4,7 @@
  * them; all three compile against these types.
  */
 
-import type { Device, DeviceConfig, Link, PortInfo } from './device'
+import type { Device, DeviceConfig, Link, PortInfo, RocketRef } from './device'
 import type { Bounds, MapArea } from './mapArea'
 
 export const IPC = {
@@ -86,6 +86,10 @@ export interface FlightMeta {
   startedAt: string
   /** ISO 8601, UTC; null while recording, or if the app stopped without ending it. */
   endedAt: string | null
+  /** Where it was launched; empty if not given. */
+  location: string
+  /** Null in recordings from before the app had rockets. */
+  rocket: RocketRef | null
   /** The flight computers it records. */
   devices: readonly Device[]
 }
