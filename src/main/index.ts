@@ -14,6 +14,11 @@ import { RocketStore } from './rockets/RocketStore'
 import { RecordingLibrary } from './replay/library'
 import { ReplayService } from './replay/ReplayService'
 
+// The user data folder is named after the package, reperix-gs, and holds the user's rockets,
+// views and maps. Pinned first, so the app's name can't move it.
+app.setPath('userData', app.getPath('userData'))
+app.setName('MaxQ Ground Station')
+
 registerMapScheme() // must happen before the app is ready
 // Draws the map with the processor when graphics acceleration isn't available, as on
 // some old laptops. Chromium calls it unsafe for untrusted pages; this app loads only its own.
