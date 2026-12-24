@@ -1,10 +1,11 @@
-import { app, dialog, shell, BrowserWindow } from 'electron'
+import { app, dialog, powerSaveBlocker, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
 import { receiveTimestamp } from '@shared/time'
 import { DeviceConnections } from './devices/DeviceConnections'
-import { FlightService } from './flight/FlightService'
+import { FlightService, UnsavedError } from './flight/FlightService'
+import { KeepAwake } from './flight/keepAwake'
 import { registerIpcHandlers } from './ipc'
 import { LayoutStore } from './layouts/layoutFile'
 import { MapDownloads } from './maps/MapDownloads'
@@ -47,7 +48,10 @@ function sendReplayState(state: ReplayState): void {
   mainWindow?.webContents.send(IPC.replayState, state)
 }
 
-function sendFlightState(state: FlightState): void {
+const awake = new KeepAwake(powerSaveBlocker)
+
+function flightChanged(state: FlightState): void {
+  awake.set(state.active !== null)
   mainWindow?.webContents.send(IPC.flightState, state)
 }
 
@@ -86,6 +90,9 @@ async function confirmCloseDuringFlight(win: BrowserWindow): Promise<void> {
   else win.close()
 }
 
+/** If the page crashes again within this long, reloading isn't helping. */
+const CRASH_LOOP_MS = 5_000
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -103,6 +110,13 @@ function createWindow(): void {
     if (!flights?.active) return
     e.preventDefault()
     void confirmCloseDuringFlight(win)
+  })
+  // The flight is recorded here, not in the page, so it carries on; reloading shows it again.
+  let lastCrash = -Infinity
+  win.webContents.on('render-process-gone', (_e, { reason }) => {
+    if (reason === 'clean-exit' || Date.now() - lastCrash < CRASH_LOOP_MS) return
+    lastCrash = Date.now()
+    win.webContents.reload()
   })
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
@@ -126,13 +140,18 @@ app.on('before-quit', () => {
 
 app.whenReady().then(() => {
   const dir = recordingsDir()
-  const flightService = new FlightService({ dir, onChange: sendFlightState })
+  const flightService = new FlightService({ dir, onChange: flightChanged })
   flights = flightService
 
   const radios = new DeviceConnections({
     onMessage(device, event) {
-      const frame = flightService.record(device, receiveTimestamp(), event)
-      if (frame) send({ type: 'frame', frame })
+      try {
+        const frame = flightService.record(device, receiveTimestamp(), event)
+        if (frame) send({ type: 'frame', frame })
+      } catch (err) {
+        if (err instanceof UnsavedError && err.frame) send({ type: 'frame', frame: err.frame })
+        throw err // so its link says that it isn't being saved
+      }
     },
     onChange: links => mainWindow?.webContents.send(IPC.links, links),
   })
