@@ -1,4 +1,4 @@
-# Reperix Ground Station
+# MaxQ Ground Station
 
 Goal: a universal rocketry ground station that is customisable, functional and better than vendor software.
 Layout, data flow and common changes: @README.md

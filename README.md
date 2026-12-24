@@ -1,6 +1,6 @@
-# Reperix Ground Station (GSE)
+# MaxQ Ground Station
 
-Electron app that receives Reperix telemetry from the ground-station radio over
+Electron app that receives telemetry from rocket flight computers over
 serial, shows it live, and records each flight to its own `.rpd` file for
 replay and export.
 
