@@ -1,7 +1,7 @@
 import { FRAME_HISTORY_LIMIT, type FrameRow } from '@shared/ipc'
 import type { Device, FlightSource } from '@shared/device'
 import { driverById, type Driver, type Telemetry } from '@shared/drivers'
-import { DAY_MS, receiveTime, timeOfDayMs } from '@shared/time'
+import { DAY_MS, receiveTimestamp, timeOfDayMs } from '@shared/time'
 import { createStore } from '@/lib/createStore'
 
 /**
@@ -129,7 +129,7 @@ const CLOCK_SLACK_MS = 60_000
  * Milliseconds from a frame's receive time to `until`, another receive time, or
  * now. Receive times have no date, so this is only right for less than a day.
  */
-export function msSince(ts: string, until = receiveTime()): number {
+export function msSince(ts: string, until = receiveTimestamp()): number {
   const ms = Math.round(((timeOfDayMs(until) ?? NaN) - (timeOfDayMs(ts) ?? NaN) + DAY_MS) % DAY_MS)
   return ms > DAY_MS - CLOCK_SLACK_MS ? 0 : ms
 }

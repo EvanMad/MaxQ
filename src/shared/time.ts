@@ -8,7 +8,7 @@ export const DAY_MS = 86_400_000
 const TIME_RE = /^(\d{1,2}):(\d{2}):(\d{2}(?:\.\d+)?)$/
 
 /** The receive time of something arriving now. */
-export function receiveTime(at = new Date()): string {
+export function receiveTimestamp(at = new Date()): string {
   return at.toISOString().slice(11, 23)
 }
 

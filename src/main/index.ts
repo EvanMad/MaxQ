@@ -2,7 +2,7 @@ import { app, dialog, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
-import { receiveTime } from '@shared/time'
+import { receiveTimestamp } from '@shared/time'
 import { DeviceConnections } from './devices/DeviceConnections'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
@@ -123,7 +123,7 @@ app.whenReady().then(() => {
 
   const radios = new DeviceConnections({
     onMessage(device, event) {
-      const frame = flightService.record(device, receiveTime(), event)
+      const frame = flightService.record(device, receiveTimestamp(), event)
       if (frame) send({ type: 'frame', frame })
     },
     onChange: links => mainWindow?.webContents.send(IPC.links, links),
