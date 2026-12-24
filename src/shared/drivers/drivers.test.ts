@@ -6,6 +6,14 @@ import { standard, type StandardKey } from './channels'
 const SAMPLES: Record<string, string> = {
   reperix: 'RB2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000|Grssi-65/Gsnr6',
   fluctus: 'FB3E00070100BEDD01000000000000006C00AA89109CFF00650000000000000000000E53000000|Grssi-65/Gsnr6',
+  telemetrum: 'TELEM 223d2c238b0a03c6ff4c810100d6082d01ed07d600680c0d0406047b27882476000285c1',
+}
+
+/** How strongly each was received. */
+const SIGNAL: Record<string, object> = {
+  reperix: { rssi: -65, snr: 6 },
+  fluctus: { rssi: -65, snr: 6 },
+  telemetrum: { rssi: -73 },
 }
 
 describe('every driver', () => {
@@ -27,7 +35,7 @@ describe('every driver', () => {
     const known = new Set(driver.channels.map(c => c.key))
     expect(Object.keys(packet.values).filter(k => !known.has(k))).toEqual([])
     expect(Object.keys(packet.fields)).toEqual(expect.arrayContaining([...driver.csvFields]))
-    expect(packet.values).toMatchObject({ rssi: -65, snr: 6 })
+    expect(packet.values).toMatchObject(SIGNAL[id])
     const labels = driver.details(packet).map(([label]) => label)
     expect(new Set(labels).size).toBe(labels.length)
 

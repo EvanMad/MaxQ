@@ -33,6 +33,7 @@ Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if
 - `scripts/pr-media.sh <branch> <files…>` uploads them and prints the markdown.
 - `data/example_warnings-tour.rpd` covers GPS loss, late and lost signal in 55 s.
 - `data/example_two-computers.rpd` is a simulated Reperix and Fluctus on one rocket, with the Fluctus lost for 20 s.
+- `data/example_telemetrum.rpd` is a real TeleMetrum flight, whose values are spread over several types of packet.
 
 ## Principles
 

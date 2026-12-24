@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { headFeatures, trackFeatures, trackRuns, type PositionedFrame } from './track'
+import type { ParsedFrame } from '@/state/telemetry'
+import { altitudeAt, headFeatures, newestGps, trackFeatures, trackRuns, type PositionedFrame } from './track'
 
 const frame = (id: number, source: 'gps' | 'estimated') => ({ id, position: { lat: 58.6, lng: -4.9, source } }) as PositionedFrame
 const real = (id: number) => frame(id, 'gps')
@@ -49,5 +50,24 @@ describe('headFeatures', () => {
     expect(ids([real(1), estimated(2), estimated(3)])).toEqual([1, 3])
     expect(ids([estimated(1)])).toEqual([1])
     expect(ids([])).toEqual([])
+  })
+})
+
+describe('newestGps', () => {
+  it('passes over packets that say nothing about GPS, but not ones that say there is no fix', () => {
+    const said = { ...real(1), gpsState: 'Fix' }
+    const silent = { id: 2, position: null, gpsState: null } as ParsedFrame
+    const lost = { id: 3, position: null, gpsState: 'No fix' } as ParsedFrame
+    expect(newestGps([said, silent])?.id).toBe(1)
+    expect(newestGps([said, silent, lost, silent])?.id).toBe(3)
+    expect(newestGps([silent])).toBeUndefined()
+  })
+})
+
+describe('altitudeAt', () => {
+  it("prefers the position's own", () => {
+    const f = { ...real(1), values: { altitude: 100 } }
+    expect(altitudeAt(f)).toBe(100)
+    expect(altitudeAt({ ...f, position: { ...f.position, altitude: 107 } })).toBe(107)
   })
 })

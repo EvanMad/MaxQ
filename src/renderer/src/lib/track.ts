@@ -15,6 +15,16 @@ export function hasFix(f: ParsedFrame): f is PositionedFrame {
   return f.position?.source === 'gps'
 }
 
+/** The newest frame that says how GPS is doing. Some flight computers send that apart from the rest. */
+export function newestGps(frames: readonly ParsedFrame[]): ParsedFrame | undefined {
+  return frames.findLast(f => f.gpsState !== null || f.position !== null)
+}
+
+/** The altitude at a position, in m. */
+export function altitudeAt(f: PositionedFrame): number | null {
+  return f.position.altitude ?? f.values.altitude ?? null
+}
+
 export interface TrackRun {
   /** The run starts or ends at an estimated position, or passes through them. */
   estimated: boolean

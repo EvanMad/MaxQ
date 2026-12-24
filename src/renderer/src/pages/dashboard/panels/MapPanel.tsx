@@ -2,7 +2,7 @@ import { useContext, useMemo, useRef } from 'react'
 import { Crosshair } from 'lucide-react'
 import { Panel, PanelWarning } from '@/components/ui/Panel'
 import { TrackMap, type TrackMapHandle } from '@/components/TrackMap'
-import { hasFix, hasPosition } from '@/lib/track'
+import { hasFix, hasPosition, newestGps } from '@/lib/track'
 import { FreshnessByDevice, NO_PACKETS } from '@/state/freshness'
 import { formatLength } from '@/state/replay'
 import type { ColoredData } from './index'
@@ -19,7 +19,7 @@ export function MapPanel({ data, limit, follow }: { data: readonly ColoredData[]
   // Centres on the first device still being received, or else the first with a position.
   const placed = data.map((d, i) => ({ i, level: freshness.get(d.device.id)?.level, has: d.frames.some(hasPosition) })).filter(d => d.has)
   const lead = (placed.find(d => d.level === 'live') ?? placed[0])?.i ?? 0
-  const latest = data.length === 1 ? data[0].frames.at(-1) : undefined
+  const latest = data.length === 1 ? newestGps(data[0].frames) : undefined
 
   return (
     <Panel
@@ -45,7 +45,7 @@ export function MapPanel({ data, limit, follow }: { data: readonly ColoredData[]
       <div className="-mb-2 pt-2 text-xs">
         {data.map(({ device, color, frames }) => {
           const fix = frames.findLast(hasFix)
-          const newest = frames.at(-1)
+          const newest = newestGps(frames)
           return (
             <div key={device.id} className="flex flex-wrap items-baseline gap-x-3">
               {several ? (

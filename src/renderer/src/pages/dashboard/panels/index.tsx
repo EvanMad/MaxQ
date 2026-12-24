@@ -5,7 +5,7 @@ import {
 import type { Driver } from '@shared/drivers'
 import type { DeviceData } from '@/state/telemetry'
 import type { Size } from '../layout'
-import { SERIES, WINDOWS, formatValue, latestValue, seriesByKey, valueOf, type Series } from '../series'
+import { SERIES, WINDOWS, formatValue, latestValue, seriesByKey, type Series } from '../series'
 import { ComparePanel } from './ComparePanel'
 import { PyroPanel } from './PyroPanel'
 import { SeriesPanel } from './SeriesPanel'
@@ -64,9 +64,8 @@ function mainPanel({ driver, frames }: DeviceData, config: Config, key: string, 
   const series = seriesByKey(key)
   const beside = channel(extra)
   const max = channel(maxKey)
-  const latest = frames.at(-1)
-  const facts = latest && [
-    beside && `${extraLabel}${formatValue(beside, valueOf(beside, latest))} ${beside.unit}`,
+  const facts = frames.length > 0 && [
+    beside && `${extraLabel}${formatValue(beside, latestValue(beside, frames))} ${beside.unit}`,
     max && `Max ${formatValue(max, peakSoFar(max, series, frames))} ${max.unit}`,
   ].filter(Boolean).join(' · ')
   return <SeriesPanel frames={frames} series={series} seconds={Number(config.window)} aside={facts} />
