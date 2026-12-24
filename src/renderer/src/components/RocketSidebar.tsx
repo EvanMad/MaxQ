@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
-import { Download, PanelLeftClose, PanelLeftOpen, Pencil, Plus, SlidersHorizontal, Trash2, type LucideIcon } from 'lucide-react'
+import { Download, PanelLeftClose, PanelLeftOpen, Pencil, Plus, SlidersHorizontal, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { ContextMenu } from '@/components/ui/ContextMenu'
 import { SortableList } from '@/components/ui/SortableList'
 import { useSetting } from '@/lib/settings'
 import { cn } from '@/lib/utils'
-import { PAGE_ICONS, dashboards, type Dashboard } from '@/pages/dashboard/store'
+import { PAGE_ICONS, dashboards, usePagesSaveProblem, type Dashboard } from '@/pages/dashboard/store'
 import { SETUP, type PageId } from '@/routes'
 import type { CurrentRocket } from '@/state/currentRocket'
 
@@ -57,6 +57,7 @@ export default function RocketSidebar({ current, views, activePage, onNavigate, 
   onAddRocket: () => void
 }) {
   const locked = current.fromRecording
+  const problem = usePagesSaveProblem()
   /** The view whose right-click menu is open, and where. */
   const [menu, setMenu] = useState<{ view: Dashboard; x: number; y: number } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
@@ -154,6 +155,12 @@ export default function RocketSidebar({ current, views, activePage, onNavigate, 
         </SortableList>
         {!locked && <Item icon={Plus} label="New view" collapsed={collapsed} onClick={onNewView} />}
       </nav>
+      {problem && (
+        <p role="alert" title={problem} className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-destructive">
+          <TriangleAlert className="h-4 w-4 shrink-0" />
+          {!collapsed && 'Views not saved'}
+        </p>
+      )}
       <div className="border-t border-sidebar-border p-2">
         {locked ? (
           <Item icon={Plus} label="Add rocket" collapsed={collapsed} onClick={onAddRocket} />

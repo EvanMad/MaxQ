@@ -32,15 +32,19 @@ function readOldJson(key: string): unknown {
 const listeners = new Set<() => void>()
 /** Why layouts.json couldn't be used this run, if it couldn't. */
 let loadProblem: string | null = null
+/** Why the last change couldn't be saved, if it couldn't. */
+let saveProblem: string | null = null
 /** There were no usable pages in layouts.json, so rockets get starter views. */
 let noFile = false
 
 function save(next: readonly Dashboard[]): void {
   void window.api.layouts.save([...next]).then(res => {
-    if (!res.ok) {
-      console.error(`Couldn't save pages: ${res.error}`)
-      return
+    const problem = res.ok ? null : res.error
+    if (problem !== saveProblem) {
+      saveProblem = problem
+      listeners.forEach(l => l())
     }
+    if (!res.ok) return
     localStorage.removeItem(OLD_PAGES_KEY)
     localStorage.removeItem(OLD_TRACKING_KEY)
   })
@@ -73,12 +77,18 @@ function update(id: string, change: (page: Dashboard) => Dashboard): void {
   commit(pages.map(p => (p.id === id ? change(p) : p)))
 }
 
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function usePagesSaveProblem(): string | null {
+  return useSyncExternalStore(subscribe, () => saveProblem)
+}
+
 /** A rocket's views, in sidebar order. */
 export function usePages(rocket: string | undefined): readonly Dashboard[] {
-  const all = useSyncExternalStore(
-    l => (listeners.add(l), () => listeners.delete(l)),
-    () => pages,
-  )
+  const all = useSyncExternalStore(subscribe, () => pages)
   return useMemo(() => all.filter(p => p.rocket === rocket), [all, rocket])
 }
 

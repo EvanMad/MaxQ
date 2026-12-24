@@ -6,6 +6,8 @@ import { hasPages, matchPages } from '@/pages/dashboard/store'
 /** The rockets the user has set up, which one is selected, and its radios' connections, as main last reported them. */
 
 let rockets: readonly Rocket[] = []
+/** Why rockets.json couldn't be used this run, if it couldn't. */
+let loadProblem: string | null = null
 let selected = readSetting('rocket')
 /** The recording started or resumed last, so its rocket is only selected once. */
 let flight: string | null = null
@@ -38,6 +40,7 @@ export async function startRockets(): Promise<void> {
 
   const loaded = await window.api.rockets.get()
   rockets = loaded.rockets
+  loadProblem = loaded.problem
   // Before there were rockets, Settings had the one radio's port, and the views were for it.
   const port = readSetting('serialPort')
   if (loaded.isNew && rockets.length === 0 && (port || hasPages())) {
@@ -73,6 +76,10 @@ function subscribe(listener: () => void): () => void {
 
 export function useRockets(): readonly Rocket[] {
   return useSyncExternalStore(subscribe, () => rockets)
+}
+
+export function useRocketsProblem(): string | null {
+  return useSyncExternalStore(subscribe, () => loadProblem)
 }
 
 /** The id last selected, which may not be a rocket set up here. */
