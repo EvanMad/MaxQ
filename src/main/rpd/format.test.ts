@@ -133,6 +133,18 @@ describe('.rpd format', () => {
     db.close()
   })
 
+  it('flushes every frame to the disk, new or resumed', () => {
+    const pragma = (w: RpdWriter, name: string) => (w as unknown as { db: Database.Database }).db.pragma(name, { simple: true })
+    const created = RpdWriter.create(file(), FLIGHT)
+    created.insert('reperix', '13:22:33.958', 'packet', RAW)
+    expect([pragma(created, 'synchronous'), pragma(created, 'fullfsync')]).toEqual([2, 1]) // 2 is FULL
+    created.close()
+    const resumed = RpdWriter.resume(file())
+    resumed.insert('reperix', '13:22:34.958', 'packet', RAW)
+    expect([pragma(resumed, 'synchronous'), pragma(resumed, 'fullfsync')]).toEqual([2, 1])
+    resumed.close()
+  })
+
   it('never overwrites an existing file', () => {
     writeFileSync(file(), 'precious')
     expect(() => RpdWriter.create(file(), FLIGHT)).toThrow(/EEXIST/)

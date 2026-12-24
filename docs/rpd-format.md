@@ -134,8 +134,8 @@ The app does this in `receivedAtTimes()` in `src/main/replay/timeline.ts`.
 | **Finished** | set | rollback (`DELETE`) | `x.rpd` only |
 | **Interrupted** | `NULL` | WAL or rollback | `x.rpd`, perhaps with `-wal` and `-shm` |
 
-While recording, the file is in WAL mode, so every frame is on disk as soon as
-it is saved. The `-wal` and `-shm` files belong to the recording: copy or move
+While recording, the file is in WAL mode with `synchronous = FULL` (and `fullfsync`,
+for macOS), so every frame is on disk as soon as it is saved, even if the computer loses power. The `-wal` and `-shm` files belong to the recording: copy or move
 them with it, or not at all.
 
 Ending a flight sets `ended_at`, switches the journal back to `DELETE` and
@@ -151,7 +151,7 @@ reopens the file, appends frames and later ends it as usual.
 A writer:
 
 1. Creates the file exclusively, never overwriting an existing one.
-2. Sets `application_id` and `user_version`, then switches to WAL.
+2. Sets `application_id` and `user_version`, then switches to WAL with `synchronous = FULL`.
 3. Creates the tables and inserts the `flight`, `rocket` and `devices` rows, in one transaction.
 4. Inserts one `frames` row per message as it arrives.
 5. To end: sets `ended_at`, sets `journal_mode = DELETE` and closes.

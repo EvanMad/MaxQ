@@ -230,9 +230,16 @@ export class RpdWriter {
     return new RpdWriter(db, version)
   }
 
-  /** WAL while recording: every frame is on disk as soon as it is saved. */
+  /**
+   * WAL while recording, with every frame flushed to the disk itself as it is saved, so
+   * losing power loses none. SQLite's default in WAL is to leave the newest to the system
+   * for a while, and macOS needs `fullfsync` to empty the disk's own cache too. It takes
+   * about 4 ms a frame on a MacBook.
+   */
   private static startRecording(db: Database.Database): void {
     db.pragma('journal_mode = WAL')
+    db.pragma('synchronous = FULL')
+    db.pragma('fullfsync = ON')
   }
 
   flight(): FlightMeta {

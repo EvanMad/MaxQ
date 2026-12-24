@@ -49,6 +49,7 @@ src/
     replay/library.ts  lists the recordings in data/ for the Flights page, with a summary of each
     flight/FlightService.ts  the flight being recorded: start, end, resume
     lockdown.ts        keeps the window on the app, and what it may ask the system for
+    flight/keepAwake.ts      keeps the computer awake during a flight
     ipc.ts             request handlers for the renderer
     maps/MapLibrary.ts the maps saved for offline use: import, list, delete, read tiles
     maps/MapDownloads.ts  downloads an area into the library, one at a time
