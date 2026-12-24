@@ -19,5 +19,8 @@ package-lock.json
 *.db-wal
 *.db-shm
 
+# Claude's worktrees for auto: tasks
+.claude/worktrees/
+
 # macOS
 .DS_Store

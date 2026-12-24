@@ -9,12 +9,22 @@ Only when the prompt starts with `auto:`. Take the task all the way to an open P
 Without `auto:`, work normally: do what was asked, and don't branch, commit, push or open a PR unless told to.
 The other sections always apply.
 
-1. `git fetch`, then branch from `origin/main`: `feat/…` or `fix/…`. One concern per PR.
+Work in a worktree: Evan is using the main checkout, so don't switch its branch or touch its files.
+
+1. Branch from `origin/main`, as `feat/…` or `fix/…`, one concern per PR. From the project root:
+   ```bash
+   git fetch
+   git worktree add --no-track -b fix/name .claude/worktrees/name origin/main
+   cp -cR node_modules .claude/worktrees/name/   # instant on macOS; npm ci can't run, as the lockfile isn't in git
+   ```
+   Do everything below in there, with its own paths. If the task changes dependencies, `npm install` there too.
 2. Make the smallest change that solves it. Add tests for logic. Update the docs it makes wrong.
 3. Run in parallel, and fix what fails: `npm run typecheck`, `npm test`, `npm run build`.
 4. GUI change: look at it running (below).
 5. Commit only this task's files, push, `gh pr create`. Never merge, and never push to `main`.
-6. Reply with the link, what changed, and anything untested or assumed.
+6. `git worktree remove .claude/worktrees/name`, so Evan can check the branch out. Never `--force`: if it refuses, look at what is left.
+   For later changes to the PR, add it again without `-b`: `git worktree add .claude/worktrees/name fix/name`.
+7. Reply with the link, what changed, and anything untested or assumed.
 
 Ask first only if the answer changes what gets built. Otherwise pick the sensible option and say so.
 
@@ -28,7 +38,7 @@ Ask first only if the answer changes what gets built. Otherwise pick the sensibl
 
 Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if it moves. Add a "before" if the difference isn't obvious.
 
-- `scripts/gui.mjs` drives the built app in a throwaway profile with a copy of `data/`. Write a short script in a temp folder that imports it; run `npm run build` first.
+- `scripts/gui.mjs` drives the built app in a throwaway profile with a copy of `data/`. Write a short script in a temp folder that imports it, from the worktree if you are in one; run `npm run build` first.
 - Look at every image before posting it.
 - `scripts/pr-media.sh <branch> <files…>` uploads them and prints the markdown.
 - `data/example_warnings-tour.rpd` covers GPS loss, late and lost signal in 55 s.
