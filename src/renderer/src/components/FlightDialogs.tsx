@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { FLIGHT_LOCATION_MAX, FLIGHT_NAME_MAX, FLIGHT_NOTES_MAX } from '@shared/ipc'
+import { Checkbox } from '@/components/ui/Checkbox'
 import { Combobox } from '@/components/ui/Combobox'
 import { buttonStyles, Dialog } from '@/components/ui/Dialog'
 import { cn } from '@/lib/utils'
@@ -80,11 +81,9 @@ export function StartFlightDialog() {
             {rocket?.devices.map(d => (
               <li key={d.id}>
                 <label className="flex items-center gap-3 px-3 py-2">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-green-500"
+                  <Checkbox
                     checked={!left.includes(d.id)}
-                    onChange={e => setLeft(e.target.checked ? left.filter(id => id !== d.id) : [...left, d.id])}
+                    onChange={checked => setLeft(checked ? left.filter(id => id !== d.id) : [...left, d.id])}
                   />
                   <span className="min-w-0 flex-1 truncate">{d.name}</span>
                   <span className={cn('truncate text-xs text-muted-foreground', d.port ? 'font-mono' : 'text-amber-500')}>
