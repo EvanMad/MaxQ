@@ -9,8 +9,16 @@ src/        the Electron app (layout below)
 resources/  app icon
 scripts/    dev tools for screenshots and PRs, plus deprecated Python tools
 data/       recordings: one .rpd file per flight (plus older logs)
-docs/       file formats, and how to support a new flight computer
+docs/       see below
 ```
+
+| | |
+|---|---|
+| [architecture.md](docs/architecture.md) | how the app fits together |
+| [supported.md](docs/supported.md) | each flight computer: what is known, and what to check |
+| [flight-computers.md](docs/flight-computers.md) | supporting a new one |
+| [shortcuts.md](docs/shortcuts.md) | shortcuts taken, and limits |
+| [rpd-format.md](docs/rpd-format.md), [layout-format.md](docs/layout-format.md) | file formats |
 
 ## App
 
@@ -93,7 +101,6 @@ for replays.
 - **New telemetry field:** add an entry to `PACKET_FIELDS` in
   `src/shared/drivers/reperix/packet.ts`. The `Packet` type, the decoder and the
   Debug page follow. To show or plot it, add a channel in `reperix/index.ts` too.
-  Mirror it in `decode_payload()` in `scripts/parser.py` for the export scripts.
 - **New flight computer:** write its driver in a folder under `src/shared/drivers/`
   and list it in `drivers/index.ts`. [docs/flight-computers.md](docs/flight-computers.md) has the steps.
 - **New panel:** add a kind to `PANEL_TYPES` in `pages/dashboard/panels/index.tsx`.

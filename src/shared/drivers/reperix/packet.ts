@@ -4,8 +4,6 @@
  *
  * To add a field, add one entry to PACKET_FIELDS: the decoder, the Packet type
  * and the Debug page's field list all follow from it.
- * Keep it in step with decode_payload() in parser.py, which the Python export
- * scripts use.
  */
 
 import { field, plain, readField, unit } from '../fields'
