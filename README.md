@@ -20,9 +20,23 @@ npm run dev        # run the app with hot reload
 npm run typecheck  # main/preload and renderer
 npm test           # unit tests, run under Electron's Node (for better-sqlite3)
 npm run build
+npm run package    # the installable app, in dist/, for the system this is run on
 ```
 
 GitHub runs the last three on every PR (`.github/workflows/check.yml`).
+
+### Packaging
+
+`electron-builder.yml` says how the app is packaged: a `.dmg` on macOS, an installer on Windows and
+an AppImage on Linux. Each has to be made on its own system; only macOS has been tried.
+
+It isn't signed by a known developer, so macOS blocks it when downloaded until it is allowed in
+System Settings → Privacy & Security. That needs a paid Apple developer account to avoid.
+
+`dependencies` in `package.json` are what the main process loads when running, and are packaged. The
+page is bundled, so what only it uses goes in `devDependencies`.
+
+An installed copy and `npm run dev` share the user data folder, so don't change rockets or views in both at once.
 
 ### Layout
 
@@ -152,8 +166,8 @@ is a licence condition, so it must stay visible.
   (`reperix:area`), so the file can be copied to another laptop and imported there.
 - **My location** on the Maps page comes from the operating system. On macOS, allow
   the app (Electron, in development) in System Settings → Privacy & Security →
-  Location Services: Electron doesn't ask. A packaged build also needs
-  `NSLocationUsageDescription` in its Info.plist.
+  Location Services: Electron doesn't ask. A packaged build's reason for
+  asking is in `electron-builder.yml`.
 - **Online**, tiles come from one world file and are cached in `map-cache/` as they
   are looked at. The Maps page can clear them. `WORLD_MAP_URL` in `src/main/maps/worldMap.ts` says where from.
   **Set it to our own copy before release:** until then the app uses Protomaps' own

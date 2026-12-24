@@ -1,0 +1,30 @@
+# Makes the installable app: `npm run package`, for the system it is run on. Output goes in dist/.
+appId: com.evanmad.maxq-ground-station
+productName: MaxQ Ground Station
+artifactName: MaxQ-Ground-Station-${version}-${os}-${arch}.${ext}
+directories:
+  buildResources: resources
+# The page is bundled, so only what the main process loads is needed from node_modules.
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+
+mac:
+  category: public.app-category.utilities
+  target: dmg
+  # Signed for no one ("ad hoc"), as there is no Apple developer account yet. macOS then asks
+  # whoever downloads it to allow it in System Settings → Privacy & Security.
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+  extendInfo:
+    NSLocationUsageDescription: To centre an offline map on where you are.
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target: AppImage
+  category: Utility

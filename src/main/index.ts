@@ -19,6 +19,14 @@ import { ReplayService } from './replay/ReplayService'
 app.setPath('userData', app.getPath('userData'))
 app.setName('MaxQ Ground Station')
 
+// Two copies would save over each other's setup, and only one can have a radio. Not in
+// development, where a restart can begin before the last copy has gone.
+if (!is.dev && !app.requestSingleInstanceLock()) app.exit()
+app.on('second-instance', () => {
+  if (mainWindow?.isMinimized()) mainWindow.restore()
+  mainWindow?.focus()
+})
+
 registerMapScheme() // must happen before the app is ready
 // Draws the map with the processor when graphics acceleration isn't available, as on
 // some old laptops. Chromium calls it unsafe for untrusted pages; this app loads only its own.
