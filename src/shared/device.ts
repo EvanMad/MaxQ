@@ -72,6 +72,8 @@ export interface Link {
   reply: string | null
   /** What went wrong, until it next connects. */
   error: string | null
+  /** When it was last told to arm (ms), until a packet shows that it did. */
+  armSentAt: number | null
 }
 
 /** What a flight keeps of a device: not how this computer reaches it. */

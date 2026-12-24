@@ -7,10 +7,12 @@ import { Panel, PanelDevice } from '@/components/ui/Panel'
 import { deviceColor } from '@/lib/deviceColors'
 import { FreshnessByDevice, FreshnessContext, NO_PACKETS, useFreshnessClock } from '@/state/freshness'
 import { useRocketData, type CurrentRocket } from '@/state/currentRocket'
+import { useLinks } from '@/state/rockets'
 import { cn } from '@/lib/utils'
 import { Grid } from './Grid'
 import { PAGE_ICONS, PAGE_NAME_MAX, dashboards, type Dashboard, type PageIcon, type PanelItem } from './store'
 import { panelSource } from './panelDevice'
+import { LinkContext } from './panels/ArmControl'
 import { PANEL_TYPES, panelConfig, panelOptions, panelType, type ColoredData, type PanelKind } from './panels'
 
 /** Closes a popover on a click outside it or on Escape. */
@@ -165,6 +167,7 @@ function PanelView({ pageId, panel, devices, inFlight, editable }: PanelProps & 
 }) {
   const type = panelType(panel.kind)
   const freshness = useContext(FreshnessByDevice)
+  const links = useLinks()
   // Kept between renders, as a panel redraws what it shows when this changes.
   const source = useMemo(() => panelSource(panel, devices, inFlight), [panel, devices, inFlight])
 
@@ -188,7 +191,9 @@ function PanelView({ pageId, panel, devices, inFlight, editable }: PanelProps & 
   const only = source.show.length === 1 ? source.show[0].device : null
   return (
     <PanelDevice value={only && devices.length > 1 ? only.name : null}>
-      <FreshnessContext value={(only && freshness.get(only.id)) || NO_PACKETS}>{type.render(source.show, panel.config)}</FreshnessContext>
+      <FreshnessContext value={(only && freshness.get(only.id)) || NO_PACKETS}>
+        <LinkContext value={links.find(l => l.device === only?.id)}>{type.render(source.show, panel.config)}</LinkContext>
+      </FreshnessContext>
     </PanelDevice>
   )
 }

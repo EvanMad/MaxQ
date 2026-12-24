@@ -104,7 +104,7 @@ export const PANEL_TYPES = {
   stage: {
     label: 'Flight stage', icon: Rocket, size: { w: 3, h: 3 }, min: { w: 2, h: 2 },
     supports: always,
-    render: ([d]) => <StagePanel frames={d.frames} />,
+    render: ([d]) => <StagePanel data={d} />,
   },
   roll: {
     label: 'Roll', icon: RotateCcw, size: { w: 3, h: 6 }, min: { w: 2, h: 4 },

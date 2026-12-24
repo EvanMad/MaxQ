@@ -127,6 +127,10 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
   })
 
   ipcMain.handle(IPC.disconnect, (_e, id: unknown) => (typeof id === 'string' ? connections.disconnect(id) : undefined))
+  ipcMain.handle(IPC.arm, (_e, id: unknown): Promise<ConnectResult> | ConnectResult => {
+    if (replay.active || !flights.active || typeof id !== 'string') return { ok: false, error: 'Not in a flight' }
+    return connections.arm(id)
+  })
   ipcMain.handle(IPC.linksGet, () => connections.state())
 
   ipcMain.handle(IPC.getFrames, (_e, limit: unknown) => {

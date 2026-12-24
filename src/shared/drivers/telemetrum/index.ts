@@ -5,7 +5,7 @@ import { LineSplitter } from '../lines'
 import { parsePacket, readLine } from './framing'
 import { PACKET_KEYS, decodePayload, details, flightState, hasGpsFix, pressureAltitude, type Packet } from './packet'
 
-/** Altus Metrum's TeleMetrum, version 2 and newer, through a TeleDongle. Receive only. */
+/** Altus Metrum's TeleMetrum, version 2 and newer, through a TeleDongle. It has no command to arm it: it does so itself when started upright. */
 
 function telemetrumPosition(p: Packet): Position | null {
   if (!hasGpsFix(p)) return null // sent as 0,0
