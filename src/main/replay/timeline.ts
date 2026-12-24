@@ -1,4 +1,7 @@
-import type { FrameRow } from '@shared/ipc'
+import type { Device } from '@shared/device'
+import { driverById } from '@shared/drivers'
+import type { FrameRow, LaunchSpan, ReplayTimeline } from '@shared/ipc'
+import type { RecordedFrame } from '../rpd/format'
 
 /**
  * Working with recorded frames' times. Pure functions, no file access, so
@@ -41,6 +44,57 @@ export function playbackOffsets(frames: readonly Pick<FrameRow, 'ts'>[]): number
     offsets.push(elapsed)
   }
   return offsets
+}
+
+/** How many frames have played at `ms`. */
+export function playedBy(offsets: readonly number[], ms: number): number {
+  let lo = 0
+  let hi = offsets.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (offsets[mid] <= ms) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/**
+ * From launch to landing, by one device's word. It has to say so twice running,
+ * as packets carry no checksum and a damaged one could say anything.
+ */
+function launchOf(said: readonly { ms: number; flying: boolean }[]): LaunchSpan | null {
+  const up = said.findIndex((s, i) => s.flying && said[i + 1]?.flying)
+  if (up < 0) return null
+  const down = said.findIndex((s, i) => i > up && !s.flying && !(said[i + 1]?.flying ?? false))
+  return { startMs: said[Math.max(0, up - 1)].ms, endMs: said[down < 0 ? said.length - 1 : down].ms, landed: down >= 0 }
+}
+
+type TimedFrame = Pick<RecordedFrame, 'device' | 'packet'>
+
+/** From the first device to launch until the last to land or fall silent. */
+export function launchSpan(frames: readonly TimedFrame[], offsets: readonly number[], devices: readonly Pick<Device, 'id'>[]): LaunchSpan | null {
+  const spans = devices.flatMap(({ id }) => {
+    const said = frames.flatMap(({ device, packet: { flying } }, i) => (device === id && flying !== null ? [{ ms: offsets[i], flying }] : []))
+    return launchOf(said) ?? []
+  })
+  if (spans.length === 0) return null
+  const last = spans.reduce((a, b) => (b.endMs > a.endMs ? b : a))
+  return { startMs: Math.min(...spans.map(s => s.startMs)), endMs: last.endMs, landed: last.landed }
+}
+
+export function describeTimeline(frames: readonly TimedFrame[], offsets: readonly number[], devices: readonly Device[]): ReplayTimeline {
+  return {
+    durationMs: offsets.at(-1) ?? 0,
+    launch: launchSpan(frames, offsets, devices),
+    altitude: devices.map(d => ({
+      device: d.id,
+      points: frames.flatMap(({ device, packet }, i) => {
+        const altitude = packet.values.altitude ?? null
+        return device === d.id && altitude !== null ? [[offsets[i], altitude] as const] : []
+      }),
+      gapMs: driverById(d.driver)!.link.lateMs,
+    })),
+  }
 }
 
 /** Frames earlier than this before the flight's start are taken as being from the next day. */

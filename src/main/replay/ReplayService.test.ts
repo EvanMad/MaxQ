@@ -9,7 +9,7 @@ function recording(count: number, gap = 500): Recording {
   const frames: FrameRow[] = Array.from({ length: count }, (_, i) => ({
     id: i + 1, ts: '00:00:00.000', device: 'reperix', raw: '',
   }))
-  return { name: 'test.db', source: { rocket: null, devices: [FIRST_DEVICE] }, frames, offsets: frames.map((_, i) => i * gap) }
+  return { name: 'test.db', source: { rocket: null, devices: [FIRST_DEVICE] }, frames, offsets: frames.map((_, i) => i * gap), timeline: { durationMs: 0, launch: null, altitude: [] } }
 }
 
 function harness() {
@@ -135,6 +135,36 @@ describe('ReplayService', () => {
     expect(h.last()).toMatchObject({ position: 1, silenceMs: 20_000 })
     h.replay.seek(2)
     expect(h.last().silenceMs).toBe(0)
+  })
+
+  it('seeks to a time within a silence, and plays on from there', () => {
+    const h = harness()
+    h.replay.load(recording(3, 60_000))
+    h.replay.seekTime(90_000)
+    expect(h.resets.at(-1)).toEqual([1, 2])
+    expect(h.last()).toMatchObject({ position: 2, elapsedMs: 90_000, silenceMs: 30_000, status: 'paused' })
+    h.replay.play()
+    vi.advanceTimersByTime(29_000)
+    expect(h.played).toEqual([])
+    vi.advanceTimersByTime(1000)
+    expect(h.played).toEqual([3])
+  })
+
+  it('keeps a time sought within the recording', () => {
+    const h = harness()
+    h.replay.load(recording(3))
+    h.replay.seekTime(-5)
+    expect(h.last()).toMatchObject({ position: 1, elapsedMs: 0 })
+    h.replay.seekTime(1e9)
+    expect(h.last()).toMatchObject({ position: 3, elapsedMs: 1000, status: 'finished' })
+  })
+
+  it('tells two recordings of the same name apart', () => {
+    const h = harness()
+    h.replay.load(recording(3))
+    const first = h.last().load
+    h.replay.load(recording(3))
+    expect(h.last().load).not.toBe(first)
   })
 
   it('keeps progress moving through a long gap', () => {

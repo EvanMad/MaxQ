@@ -2,7 +2,7 @@ import { standard } from '../channels'
 import type { Driver, Position, Telemetry } from '../driver'
 import { hexToBytes } from '../../hex'
 import { PacketSplitter, parsePacket } from './framing'
-import { FIELD_DISPLAY, PACKET_FIELDS, PEAK_KEYS, decodePayload, flightState, type Packet } from './packet'
+import { FIELD_DISPLAY, PACKET_FIELDS, PEAK_KEYS, decodePayload, flightState, isFlying, type Packet } from './packet'
 
 /** `gpsState` values from here up are a fix. Only 1 (none) and 3 have been seen. */
 const MIN_FIX_STATE = 2
@@ -43,6 +43,7 @@ function read(raw: string): Telemetry | null {
     },
     position: reperixPosition(p),
     stage: flightState(p.status),
+    flying: isFlying(p.status),
     gpsState: String(p.gpsState),
     unitId: String(p.uid),
     fields: p,

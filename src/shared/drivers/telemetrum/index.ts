@@ -3,7 +3,7 @@ import { standard, type Channel } from '../channels'
 import type { Driver, Position, Telemetry } from '../driver'
 import { LineSplitter } from '../lines'
 import { parsePacket, readLine } from './framing'
-import { PACKET_KEYS, decodePayload, details, flightState, hasGpsFix, pressureAltitude, type Packet } from './packet'
+import { PACKET_KEYS, decodePayload, details, flightState, hasGpsFix, isFlying, pressureAltitude, type Packet } from './packet'
 
 /** Altus Metrum's TeleMetrum, version 2 and newer, through a TeleDongle. Receive only. */
 
@@ -38,6 +38,7 @@ function read(raw: string): Telemetry | null {
     },
     position: telemetrumPosition(p),
     stage: p.state === null ? null : flightState(p.state),
+    flying: p.state === null ? null : isFlying(p.state),
     gpsState: p.gpsState,
     unitId: String(p.serial),
     fields: { ...p },

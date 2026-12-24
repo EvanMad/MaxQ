@@ -47,6 +47,8 @@ export interface Telemetry {
   position: Position | null
   /** The flight stage, in the flight computer's own terms; null when it doesn't say. */
   stage: string | null
+  /** Whether that stage is between launch and landing; null when it doesn't say. */
+  flying: boolean | null
   /** The GPS receiver's state, as sent; null when it doesn't say. A packet that does say is taken as the newest word on whether there is a fix. */
   gpsState: string | null
   /** Which unit sent it; null when it doesn't say. */

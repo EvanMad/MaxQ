@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { telemetrum } from '.'
 import { driverSettings } from '..'
 import { parsePacket } from './framing'
-import { flightState, pressureAltitude } from './packet'
+import { flightState, isFlying, pressureAltitude } from './packet'
 
 /** As a TeleDongle gave them on a flight on 14 Apr 2024, seconds after launch unless noted. */
 const SENSORS = 'TELEM 223d2c238b0a03c6ff4c810100d6082d01ed07d600680c0d0406047b27882476000285c1'
@@ -93,6 +93,12 @@ describe('packets', () => {
 
   it('names the flight states, and no others', () => {
     expect([2, 3, 6, 8, 42].map(flightState)).toEqual(['Pad', 'Boost', 'Drogue', 'Landed', 'Unknown (42)'])
+  })
+
+  it('is flying from boost until landed, and only sensors say', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map(isFlying)).toEqual([false, false, false, true, true, true, true, true, false])
+    expect([9, 10, 42].map(isFlying)).toEqual([null, null, null])
+    expect([SENSORS, LOCATION].map(l => read(l).flying)).toEqual([true, null])
   })
 })
 

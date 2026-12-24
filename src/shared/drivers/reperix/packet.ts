@@ -29,6 +29,11 @@ export function flightState(status: number): string {
   return FLIGHT_STATES[status] ?? `Unknown (${status})`
 }
 
+/** No state for having landed has been seen. */
+export function isFlying(status: number): boolean | null {
+  return status in FLIGHT_STATES ? status !== 0 : null
+}
+
 export const PACKET_FIELDS = [
   field({ key: 'uid',       label: 'Unit ID',      offset: 0,  type: 'u16', format: plain }),
   field({ key: 'fw',        label: 'Firmware',     offset: 2,  type: 'u16', format: plain }),

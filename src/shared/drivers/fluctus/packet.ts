@@ -20,6 +20,11 @@ export function flightStage(status: number): string {
   return STAGES[status] ?? `Unknown (${status})`
 }
 
+/** In ascent or descent. */
+export function isFlying(status: number): boolean | null {
+  return status in STAGES ? status === 4 || status === 5 : null
+}
+
 /** Two bits for each output. 2 isn't documented. */
 export const PYRO_STATES: Readonly<Record<number, string>> = { 0: 'No continuity', 1: 'Continuity', 3: 'Enabled / fired' }
 

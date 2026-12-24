@@ -5,19 +5,14 @@ import {
   LoaderCircle,
   MapPin,
   Mountain,
-  Pause,
   Play,
-  RotateCcw,
   Square,
-  X,
 } from 'lucide-react'
 import {
-  REPLAY_SPEEDS,
   type FlightInfo,
   type RecordingInfo,
   type RecordingLibraryListing,
   type ReplayLoadResult,
-  type ReplayState,
 } from '@shared/ipc'
 import { rocketOf, type Device } from '@shared/device'
 import { ConnectButton, DeviceSignal, useLink } from '@/components/DeviceLinks'
@@ -53,14 +48,8 @@ export default function FlightsPage() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl space-y-10 px-8 py-10">
         <h1 className="text-xl font-semibold tracking-tight">Flights</h1>
-        {replay.status !== 'empty' ? (
-          <Player replay={replay} />
-        ) : (
-          <>
-            {flight ? <CurrentFlight flight={flight} /> : <NoFlight />}
-            <Library flight={flight} />
-          </>
-        )}
+        {flight ? <CurrentFlight flight={flight} /> : replay.status === 'empty' && <NoFlight />}
+        <Library flight={flight} />
       </div>
     </div>
   )
@@ -328,100 +317,5 @@ function RecordingRow({
         </button>
       )}
     </div>
-  )
-}
-
-function Player({ replay }: { replay: ReplayState }) {
-  const playing = replay.status === 'playing'
-  // While dragging, the slider shows where it will seek to; the seek happens on release.
-  const [dragging, setDragging] = useState<number | null>(null)
-  const shown = dragging ?? replay.position
-
-  function commitSeek() {
-    if (dragging === null) return
-    void window.api.replay.seek(dragging)
-    setDragging(null)
-  }
-
-  return (
-    <section>
-      <div className={cn(card, 'px-5 py-5')}>
-        <div className="mb-5 flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-semibold">{replay.name}</p>
-            <p className="text-xs text-muted-foreground">
-              {replay.total.toLocaleString()} frames
-            </p>
-          </div>
-          <button
-            onClick={() => window.api.replay.close()}
-            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent"
-          >
-            <X className="h-3.5 w-3.5" />
-            Close
-          </button>
-        </div>
-
-        {/* Transport */}
-        <div className="mb-4 flex items-center gap-3">
-          <button
-            onClick={() => (playing ? window.api.replay.pause() : window.api.replay.play())}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90"
-            aria-label={playing ? 'Pause' : 'Play'}
-          >
-            {playing ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
-          </button>
-          <button
-            onClick={() => window.api.replay.seek(0)}
-            className="flex h-9 w-9 items-center justify-center rounded-md border border-border transition-colors hover:bg-accent"
-            aria-label="Back to start"
-            title="Back to start"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-          <div className="ml-2 font-mono text-sm tabular-nums">
-            {formatDuration(replay.elapsedMs)}
-            <span className="text-muted-foreground"> / {formatDuration(replay.durationMs)}</span>
-          </div>
-          <div className="ml-auto text-right text-xs text-muted-foreground">
-            {replay.status === 'finished' ? 'Finished' : replay.frameTime && (
-              <span className="font-mono">{replay.frameTime.slice(0, 8)} UTC</span>
-            )}
-          </div>
-        </div>
-
-        {/* Seek bar, in frames */}
-        <input
-          type="range"
-          min={0}
-          max={replay.total}
-          value={shown}
-          onChange={e => setDragging(Number(e.target.value))}
-          onPointerUp={commitSeek}
-          onKeyUp={commitSeek}
-          className="w-full accent-blue-500"
-          aria-label="Seek"
-        />
-
-        {/* Speed */}
-        <div className="mt-5 flex items-center gap-3">
-          <span className="text-sm font-medium">Speed</span>
-          <div className="flex overflow-hidden rounded-md border border-border">
-            {REPLAY_SPEEDS.map(s => (
-              <button
-                key={s}
-                onClick={() => window.api.replay.setSpeed(s)}
-                className={cn(
-                  'border-r border-border px-3 py-1.5 font-mono text-xs transition-colors last:border-r-0',
-                  replay.speed === s ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/50',
-                )}
-              >
-                {s}×
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
   )
 }

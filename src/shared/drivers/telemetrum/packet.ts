@@ -22,6 +22,11 @@ export function flightState(state: number): string {
   return FLIGHT_STATES[state] ?? `Unknown (${state})`
 }
 
+/** Boost to Main. Invalid and Stateless don't say. */
+export function isFlying(state: number): boolean | null {
+  return state <= 8 ? state >= 3 && state <= 7 : null
+}
+
 /** A 12-bit reading of a 3.3 V range, behind a divider. */
 const volts = (divider: number) => (raw: number) => (raw / 4095) * 3.3 * divider
 const batteryVolts = volts((5.6 + 10) / 10)

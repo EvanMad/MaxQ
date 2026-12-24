@@ -2,7 +2,7 @@ import { standard, type Channel } from '../channels'
 import type { Driver, Position, Telemetry } from '../driver'
 import { hexToBytes } from '../../hex'
 import { LineSplitter, parsePacket } from './framing'
-import { PYRO_STATES, decodePayload, details, flightStage, type Packet } from './packet'
+import { PYRO_STATES, decodePayload, details, flightStage, isFlying, type Packet } from './packet'
 
 /**
  * Silicdyne's Fluctus, through its Steady ground station. Receive only: the
@@ -54,6 +54,7 @@ function read(raw: string): Telemetry | null {
     },
     position: fluctusPosition(p),
     stage: flightStage(p.status),
+    flying: isFlying(p.status),
     gpsState: String(p.gpsState),
     unitId: String(p.uid),
     fields: { ...p },
