@@ -1,6 +1,6 @@
-# Reperix Ground Station (GSE)
+# MaxQ Ground Station
 
-Electron app that receives Reperix telemetry from the ground-station radio over
+Electron app that receives telemetry from rocket flight computers over
 serial, shows it live, and records each flight to its own `.rpd` file for
 replay and export.
 
@@ -9,7 +9,7 @@ src/        the Electron app (layout below)
 resources/  app icon
 scripts/    dev tools for screenshots and PRs, plus deprecated Python tools
 data/       recordings: one .rpd file per flight (plus older logs)
-docs/       rpd-format.md, the recording format specification
+docs/       file formats, and how to support a new flight computer
 ```
 
 ## App
@@ -32,6 +32,9 @@ src/
       channels.ts      values with the same meaning whichever one sends them
       reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver
       fluctus/         the same for Silicdyne's Fluctus, through a Steady ground station
+      telemetrum/      the same for Altus Metrum's TeleMetrum (v2 and newer), through a TeleDongle
+      fields.ts        for describing a packet as a table of fields
+      lines.ts         splits the stream of a ground station that sends a message a line
     device.ts          a rocket and its flight computers, as the user has set them up
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
@@ -92,8 +95,7 @@ for replays.
   Debug page follow. To show or plot it, add a channel in `reperix/index.ts` too.
   Mirror it in `decode_payload()` in `scripts/parser.py` for the export scripts.
 - **New flight computer:** write its driver in a folder under `src/shared/drivers/`
-  and list it in `drivers/index.ts`. Use a standard channel only for a value that
-  really means the same thing.
+  and list it in `drivers/index.ts`. [docs/flight-computers.md](docs/flight-computers.md) has the steps.
 - **New panel:** add a kind to `PANEL_TYPES` in `pages/dashboard/panels/index.tsx`.
   `supports` says which flight computers can fill it.
 - **New page:** create it under `src/renderer/src/pages/` and add it to `ROUTES`

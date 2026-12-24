@@ -8,38 +8,14 @@
  * scripts use.
  */
 
+import { field, plain, readField, unit } from '../fields'
+
 export const PAYLOAD_MIN_BYTES = 40
 const MESSAGE_OFFSET = 40
 
 const GPS_INT32_SCALE = 1e-6
 const ACCEL_SCALE = 10.0
 
-type WireType = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32'
-
-const READERS: Record<WireType, (view: DataView, offset: number) => number> = {
-  u8:  (v, o) => v.getUint8(o),
-  i8:  (v, o) => v.getInt8(o),
-  u16: (v, o) => v.getUint16(o, true),
-  i16: (v, o) => v.getInt16(o, true),
-  u32: (v, o) => v.getUint32(o, true),
-  i32: (v, o) => v.getInt32(o, true),
-}
-
-interface FieldSpec<K extends string = string> {
-  key: K
-  label: string
-  /** Byte offset in the payload; every multi-byte field is little-endian. */
-  offset: number
-  type: WireType
-  /** Raw wire value to engineering units. Omit to keep the raw value. */
-  convert?: (raw: number) => number
-  format: (value: number) => string
-}
-
-/** Narrows each entry's key to a literal so the Packet type can be derived. */
-const field = <K extends string>(spec: FieldSpec<K>): FieldSpec<K> => spec
-
-const plain = (v: number) => String(v)
 const hex = (digits: number) => (v: number) => `0x${v.toString(16).padStart(digits, '0')}`
 
 /**
@@ -57,8 +33,6 @@ export function flightState(status: number): string {
 export function isFlying(status: number): boolean | null {
   return status in FLIGHT_STATES ? status !== 0 : null
 }
-
-const unit = (suffix: string) => (v: number) => `${v}${suffix}`
 
 export const PACKET_FIELDS = [
   field({ key: 'uid',       label: 'Unit ID',      offset: 0,  type: 'u16', format: plain }),
@@ -124,10 +98,7 @@ export function decodePayload(payload: Uint8Array): Packet {
   const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength)
 
   const packet = {} as Packet
-  for (const f of PACKET_FIELDS) {
-    const raw = READERS[f.type](view, f.offset)
-    packet[f.key] = f.convert ? f.convert(raw) : raw
-  }
+  for (const f of PACKET_FIELDS) packet[f.key] = readField(f, view)
 
   packet.maxAltitude = packet.maxSpeed = packet.maxAccel = null
   packet.message = ''

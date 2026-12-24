@@ -49,7 +49,7 @@ export interface Telemetry {
   stage: string | null
   /** Whether that stage is between launch and landing; null when it doesn't say. */
   flying: boolean | null
-  /** The GPS receiver's state, as sent; null when it doesn't say. */
+  /** The GPS receiver's state, as sent; null when it doesn't say. A packet that does say is taken as the newest word on whether there is a fix. */
   gpsState: string | null
   /** Which unit sent it; null when it doesn't say. */
   unitId: string | null
@@ -64,6 +64,8 @@ export interface Position {
   lng: number
   /** `gps`: measured. `estimated`: it had no fix and worked the position out some other way. */
   source: 'gps' | 'estimated'
+  /** m, as GPS measured it. For flight computers whose `altitude` is something else, or sent in other packets. */
+  altitude?: number
 }
 
 /** How long without a packet before the link counts as late, then lost. Depends on how often packets are sent. */

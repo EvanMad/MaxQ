@@ -5,7 +5,7 @@ import { buttonStyles } from '@/components/ui/Dialog'
 export default function HomePage({ onNewRocket }: { onNewRocket: () => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
-      <h1 className="text-2xl font-semibold tracking-tight">Welcome to MaxQ Ground Station Software</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Welcome to MaxQ Ground Station</h1>
       <p className="text-sm text-muted-foreground">Create and configure a rocket to start</p>
       <button className={`${buttonStyles.outline} mt-4`} onClick={onNewRocket}>
         <Plus className="h-4 w-4" /> New rocket

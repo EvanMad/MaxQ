@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Panel, PanelWarning } from '@/components/ui/Panel'
-import { hasFix } from '@/lib/track'
+import { altitudeAt, hasFix, newestGps } from '@/lib/track'
 import { useFreshness } from '@/state/freshness'
 import { formatLength } from '@/state/replay'
 import type { DeviceData } from '@/state/telemetry'
@@ -9,11 +9,12 @@ import type { DeviceData } from '@/state/telemetry'
 export function GpsPanel({ data: { driver, frames } }: { data: DeviceData }) {
   const { since } = useFreshness()
   const fix = useMemo(() => frames.findLast(hasFix), [frames])
-  const newest = frames.at(-1)
+  const newest = newestGps(frames)
+  const altitude = fix ? altitudeAt(fix) : null
   const rows: [string, string][] = [
     ['Lat', fix ? `${fix.position.lat.toFixed(6)}°` : '—'],
     ['Lon', fix ? `${fix.position.lng.toFixed(6)}°` : '—'],
-    ['Alt', fix?.values.altitude != null ? `${fix.values.altitude.toLocaleString()} m` : '—'],
+    ['Alt', altitude !== null ? `${altitude.toLocaleString()} m` : '—'],
     ['Fix age', fix ? formatLength(since(fix.timestamp)) : '—'],
     ['State', newest?.gpsState ?? '—'],
   ]

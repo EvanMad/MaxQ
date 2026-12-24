@@ -1,12 +1,13 @@
 import type { Driver } from './driver'
 import { fluctus } from './fluctus'
 import { reperix } from './reperix'
+import { telemetrum } from './telemetrum'
 
 export type { Driver, DriverSetting, LinkTiming, Position, StreamEvent, StreamSplitter, Telemetry } from './driver'
 export type { Channel, StandardKey } from './channels'
 
-/** Every flight computer the app supports. To add one, write its driver and list it here. */
-export const DRIVERS: readonly Driver[] = [reperix, fluctus]
+/** Every flight computer the app supports. To add one, see docs/flight-computers.md. */
+export const DRIVERS: readonly Driver[] = [reperix, fluctus, telemetrum]
 
 export function driverById(id: string): Driver | null {
   return DRIVERS.find(d => d.id === id) ?? null
