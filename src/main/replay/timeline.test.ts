@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SESSION_BREAK_MS, launchSpan, playbackOffsets, playedBy, receivedAtTimes, timeOfDayMs } from './timeline'
-
-describe('timeOfDayMs', () => {
-  it('parses the stored timestamp format', () => {
-    expect(timeOfDayMs('14:03:40.874')).toBe(((14 * 60 + 3) * 60 + 40.874) * 1000)
-    expect(timeOfDayMs('00:00:00')).toBe(0)
-  })
-  it('rejects anything else', () => {
-    expect(timeOfDayMs('2026-07-14T14:03:40Z')).toBeNull()
-    expect(timeOfDayMs('')).toBeNull()
-  })
-})
+import { SESSION_BREAK_MS, launchSpan, playbackOffsets, playedBy, receivedAtTimes } from './timeline'
 
 describe('playbackOffsets', () => {
   const ts = (...t: string[]) => t.map(x => ({ ts: x }))

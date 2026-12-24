@@ -35,6 +35,7 @@ src/
       telemetrum/      the same for Altus Metrum's TeleMetrum (v2 and newer), through a TeleDongle
       fields.ts        for describing a packet as a table of fields
       lines.ts         splits the stream of a ground station that sends a message a line
+    time.ts            the times frames are received at
     device.ts          a rocket and its flight computers, as the user has set them up
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
@@ -65,6 +66,7 @@ src/
     state/flight.ts    the active flight, as the main process reports it
     state/currentRocket.ts  the rocket that is open, and its devices' data
     routes.ts          the fixed pages: Flights, Maps, Debug, Settings
+    lib/createStore.ts what everything in state/ is kept in
     lib/settings.ts    persisted settings
     pages/dashboard/   each rocket's views: panels on a grid, saved to layouts.json
       panelDevice.ts   which device's data a panel shows

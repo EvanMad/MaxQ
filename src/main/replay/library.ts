@@ -2,8 +2,9 @@ import { readdir, stat } from 'fs/promises'
 import { extname, join, resolve } from 'path'
 import type { Device } from '@shared/device'
 import { RECORDING_EXTENSION, type RecordingInfo, type RecordingSummary } from '@shared/ipc'
+import { timeOfDayMs } from '@shared/time'
 import { readRpd, type RecordedFrame } from '../rpd/format'
-import { SESSION_GAP_MS, playbackOffsets, timeOfDayMs } from './timeline'
+import { SESSION_GAP_MS, playbackOffsets } from './timeline'
 
 /** True for a plain file name (no folders) ending in `.rpd`. */
 export function isRecordingName(name: string): boolean {

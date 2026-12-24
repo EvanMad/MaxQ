@@ -2,6 +2,7 @@ import { app, dialog, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
+import { receiveTime } from '@shared/time'
 import { DeviceConnections } from './devices/DeviceConnections'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
@@ -54,11 +55,6 @@ function sendMapDownload(state: MapDownload): void {
  */
 function recordingsDir(): string {
   return is.dev ? join(process.cwd(), 'data') : join(app.getPath('userData'), 'recordings')
-}
-
-/** Receive time as stored in the database: UTC `HH:MM:SS.mmm`. */
-function receiveTimestamp(): string {
-  return new Date().toISOString().slice(11, 23)
 }
 
 /** Closing the window mid-flight asks first, and ends the flight properly if confirmed. */
@@ -127,7 +123,7 @@ app.whenReady().then(() => {
 
   const radios = new DeviceConnections({
     onMessage(device, event) {
-      const frame = flightService.record(device, receiveTimestamp(), event)
+      const frame = flightService.record(device, receiveTime(), event)
       if (frame) send({ type: 'frame', frame })
     },
     onChange: links => mainWindow?.webContents.send(IPC.links, links),

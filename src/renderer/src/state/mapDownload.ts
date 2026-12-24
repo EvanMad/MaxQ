@@ -1,29 +1,19 @@
-import { useSyncExternalStore } from 'react'
 import type { MapDownload } from '@shared/ipc'
+import { createStore } from '@/lib/createStore'
 
 /** The map download as main last reported it. It carries on when its page is closed. */
 
-let state: MapDownload = { status: 'idle' }
-const listeners = new Set<() => void>()
+const download = createStore<MapDownload>({ status: 'idle' })
 let started = false
 
 /** Starts following downloads. Safe to call more than once. */
 export function startMapDownloadState(): void {
   if (started || !window.api) return
   started = true
-  const set = (next: MapDownload) => {
-    state = next
-    listeners.forEach(l => l())
-  }
-  window.api.maps.onDownload(set)
-  window.api.maps.getDownload().then(set)
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  window.api.maps.onDownload(download.set)
+  window.api.maps.getDownload().then(download.set)
 }
 
 export function useMapDownload(): MapDownload {
-  return useSyncExternalStore(subscribe, () => state)
+  return download.use(s => s)
 }
