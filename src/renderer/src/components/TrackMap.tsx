@@ -9,7 +9,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url&inline'
 import { useTheme } from '@/context/ThemeContext'
 import type { ParsedFrame } from '@/state/telemetry'
 import { BASEMAP, DOT_LAYERS, mapStyle, NO_FEATURES, TRACK_SOURCES } from '@/lib/mapStyle'
-import { hasFix, hasPosition, headFeatures, trackFeatures, type PositionedFrame } from '@/lib/track'
+import { altitudeAt, hasFix, hasPosition, headFeatures, trackFeatures, type PositionedFrame } from '@/lib/track'
 
 setWorkerUrl(workerUrl)
 
@@ -35,9 +35,10 @@ const lngLat = (f: PositionedFrame): [number, number] => [f.position.lng, f.posi
 
 function tooltip(f: PositionedFrame, name?: string): HTMLElement {
   const el = document.createElement('div')
-  const { altitude, sats } = f.values
+  const altitude = altitudeAt(f)
+  const { sats } = f.values
   const notes = [
-    altitude != null && `Alt ${altitude} m`,
+    altitude !== null && `Alt ${altitude} m`,
     !hasFix(f) ? 'estimated, no GPS fix' : sats != null ? `${sats} sats` : 'GPS fix',
   ].filter(Boolean)
   const time = document.createElement('b')

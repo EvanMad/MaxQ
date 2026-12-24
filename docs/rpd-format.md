@@ -71,7 +71,7 @@ anything was received from it. At least one.
 | `id` | `INTEGER PRIMARY KEY` | refers to it within this file |
 | `uid` | `TEXT NOT NULL UNIQUE` | the app's own id for it, the same in every flight it is part of |
 | `name` | `TEXT NOT NULL` | the name the user gave it |
-| `driver` | `TEXT NOT NULL` | the kind of flight computer, and so the protocol of its messages: `reperix` or `fluctus` |
+| `driver` | `TEXT NOT NULL` | the kind of flight computer, and so the protocol of its messages: `reperix`, `fluctus` or `telemetrum` |
 | `settings` | `TEXT NOT NULL DEFAULT '{}'` | its radio settings for this flight, as a JSON object of strings: `{"band":"1","channel":"04"}` |
 
 A reader that doesn't know a `driver` can't read that device's messages. The app
@@ -102,9 +102,10 @@ mustn't assume that of others:
 |---|---|---|
 | `reperix` | `RB<hex payload>\|Grssi-60/Gsnr7` | payload layout in `src/shared/drivers/reperix/packet.ts` |
 | `fluctus` | `FB<hex payload>\|Grssi-65/Gsnr6` | payload layout in `src/shared/drivers/fluctus/packet.ts` |
+| `telemetrum` | `TELEM 22<hex packet><rssi><status><checksum>` | packet layout in `src/shared/drivers/telemetrum/packet.ts`, the rest in `framing.ts` |
 
 `Grssi…/Gsnr…` is the signal strength (dBm) and signal-to-noise ratio (dB), added
-by the ground station.
+by the ground station. A TeleDongle adds only the signal strength.
 
 This format doesn't interpret messages, so a firmware change doesn't change it.
 Everything received is kept, blank space aside. `kind` is only what the app made

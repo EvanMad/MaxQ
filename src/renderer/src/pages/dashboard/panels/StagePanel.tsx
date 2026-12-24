@@ -1,9 +1,9 @@
 import { Panel } from '@/components/ui/Panel'
 import type { ParsedFrame } from '@/state/telemetry'
 
-/** The rocket's flight stage, as of the newest packet. */
+/** The rocket's flight stage, as last sent. */
 export function StagePanel({ frames }: { frames: readonly ParsedFrame[] }) {
-  const latest = frames.at(-1)
+  const latest = frames.findLast(f => f.stage !== null)
   return (
     <Panel title="Flight stage">
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">

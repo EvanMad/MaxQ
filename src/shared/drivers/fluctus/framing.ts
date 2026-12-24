@@ -1,4 +1,5 @@
-import type { StreamEvent, StreamSplitter } from '../driver'
+import type { StreamEvent } from '../driver'
+import { LineSplitter as BaseLineSplitter } from '../lines'
 import { parseSignal } from '../signal'
 import { PAYLOAD_MIN_BYTES } from './packet'
 
@@ -17,42 +18,17 @@ import { PAYLOAD_MIN_BYTES } from './packet'
 const PACKET_RE = new RegExp(`FB((?:[0-9A-Fa-f]{2}){${PAYLOAD_MIN_BYTES},})\\|(.*)`)
 const TEXT_RE = /^FC([^|]+)/
 const STATION_RE = /^G\S+/
-const LINE_END_RE = /[\r\n]+/
 
-/** Past this without a line end it isn't a Steady station's; its own lines are about 100 characters. */
-const MAX_LINE = 512
-
-export class LineSplitter implements StreamSplitter {
-  private buf = ''
-
-  push(chunk: string): StreamEvent[] {
-    const lines = (this.buf + chunk).split(LINE_END_RE)
-    this.buf = lines.pop()!
-    if (this.buf.length > MAX_LINE) {
-      lines.push(this.buf)
-      this.buf = ''
-    }
-    return lines.flatMap(readLine)
-  }
-
-  flush(): StreamEvent[] {
-    if (!parsePacket(this.buf)) return [] // the rest of it may still come
-    return this.close()
-  }
-
-  close(): StreamEvent[] {
-    const events = readLine(this.buf)
-    this.buf = ''
-    return events
+export class LineSplitter extends BaseLineSplitter {
+  constructor() {
+    super(readLine)
   }
 }
 
-function readLine(line: string): StreamEvent[] {
-  const raw = line.trim()
-  if (!raw) return []
-  if (parsePacket(raw)) return [{ kind: 'packet', raw }]
+function readLine(raw: string): StreamEvent {
+  if (parsePacket(raw)) return { kind: 'packet', raw }
   const token = TEXT_RE.exec(raw)?.[1] ?? STATION_RE.exec(raw)?.[0]
-  return [token ? { kind: 'status', raw, token: token.trim() } : { kind: 'unread', raw }]
+  return token ? { kind: 'status', raw, token: token.trim() } : { kind: 'unread', raw }
 }
 
 export function parsePacket(raw: string): { hex: string; rssi: number | null; snr: number | null } | null {
