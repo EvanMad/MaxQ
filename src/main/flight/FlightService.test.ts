@@ -7,7 +7,9 @@ import { FIRST_DEVICE, FIRST_ROCKET } from '@shared/device'
 import type { FlightState } from '@shared/ipc'
 import { RecordingLibrary } from '../replay/library'
 import { loadRecording } from '../replay/recording'
-import { FLIGHT_STATE_INTERVAL_MS, FlightService, flightFileName, validateNewFlight } from './FlightService'
+import { KeepAwake } from './keepAwake'
+import { RpdWriter } from '../rpd/format'
+import { FLIGHT_STATE_INTERVAL_MS, FlightService, UnsavedError, flightFileName, validateNewFlight } from './FlightService'
 
 const HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
 const PACKET = { kind: 'packet', raw: `RB${HEX}|Grssi-60/Gsnr7` } as const
@@ -38,6 +40,15 @@ describe('validateNewFlight', () => {
   })
 })
 
+describe('KeepAwake', () => {
+  it('holds one block for as long as it is on', () => {
+    const calls: string[] = []
+    const awake = new KeepAwake({ start: type => (calls.push(type), 0), stop: id => (calls.push(`stop ${id}`), true) })
+    for (const on of [false, true, true, false, false]) awake.set(on)
+    expect(calls).toEqual(['prevent-display-sleep', 'stop 0'])
+  })
+})
+
 describe('FlightService', () => {
   let dir: string
   let states: FlightState[]
@@ -52,6 +63,31 @@ describe('FlightService', () => {
     service.close()
     vi.useRealTimers()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('hands back a packet it cannot save, in its place among those it can', () => {
+    service.start({ name: 'Full disk', location: '', notes: '' }, FIRST_ROCKET, [FIRST_DEVICE])
+    const failed = (event: { kind: 'packet' | 'status'; raw: string }) => {
+      try {
+        return void service.record('reperix', '13:48:06.000', event)
+      } catch (err) {
+        return err as UnsavedError
+      }
+    }
+    const before = service.record('reperix', '13:48:05.000', PACKET)!
+    const insert = vi.spyOn(RpdWriter.prototype, 'insert').mockImplementation(() => {
+      throw new Error('database or disk is full')
+    })
+    const [first, second] = [failed(PACKET)!, failed(PACKET)!]
+    expect(first).toBeInstanceOf(UnsavedError)
+    expect(first).toMatchObject({ message: 'database or disk is full', frame: { ts: '13:48:06.000', device: 'reperix', raw: PACKET.raw } })
+    expect(failed({ kind: 'status', raw: 'GstartOk262' })?.frame).toBeNull()
+    insert.mockRestore()
+    const after = service.record('reperix', '13:48:07.000', PACKET)!
+    const ids = [before.id, first.frame!.id, second.frame!.id, after.id]
+    expect(ids).toEqual([...ids].sort((a, b) => a - b))
+    expect(new Set(ids).size).toBe(4)
+    expect(service.active?.frames).toBe(2) // only those saved
   })
 
   it('records nothing without a flight', () => {

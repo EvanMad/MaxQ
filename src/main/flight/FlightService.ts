@@ -58,6 +58,18 @@ interface Active {
   path: string
   meta: FlightMeta
   frames: number
+  /** Of the newest message saved. */
+  lastId: number
+  /** How many packets couldn't be saved since then. */
+  unsaved: number
+}
+
+/** A message that couldn't be saved, e.g. because the disk is full. */
+export class UnsavedError extends Error {
+  /** `frame`: it, if it is a packet, so it can still be shown. */
+  constructor(message: string, readonly frame: FrameRow | null) {
+    super(message)
+  }
 }
 
 /**
@@ -104,7 +116,7 @@ export class FlightService {
       name, location, notes, startedAt: at.toISOString(), endedAt: null,
       rocket: { id: rocket.id, name: rocket.name }, devices: devices.map(toDevice),
     }
-    this.current = { store: RpdWriter.create(path, meta), path, meta, frames: 0 }
+    this.current = { store: RpdWriter.create(path, meta), path, meta, frames: 0, lastId: 0, unsaved: 0 }
     this.emit()
     return this.active!
   }
@@ -118,7 +130,7 @@ export class FlightService {
       store.close()
       throw new Error(`“${meta.name}” has already ended`)
     }
-    this.current = { store, path, meta, frames: store.count() }
+    this.current = { store, path, meta, frames: store.count(), lastId: store.recent(1)[0]?.id ?? 0, unsaved: 0 }
     this.emit()
     return this.active!
   }
@@ -144,11 +156,25 @@ export class FlightService {
     this.emit()
   }
 
-  /** Saves a message into the active flight. Returns it if it is a packet; null for anything else, or without a flight. */
+  /**
+   * Saves a message into the active flight. Returns it if it is a packet; null for anything
+   * else, or without a flight. Throws an UnsavedError if it can't be saved.
+   */
   record(device: string, ts: string, { kind, raw }: Pick<StreamEvent, 'kind' | 'raw'>): FrameRow | null {
     const c = this.current
     if (!c) return null
-    const row = c.store.insert(device, ts, kind, raw)
+    let row: FrameRow | null
+    try {
+      row = c.store.insert(device, ts, kind, raw)
+    } catch (err) {
+      // Its id only puts it after what was saved and before what is saved next.
+      const id = c.lastId + ++c.unsaved / 1e6
+      throw new UnsavedError((err as Error).message, kind === 'packet' ? { id, ts, device, raw } : null)
+    }
+    if (row) {
+      c.lastId = row.id
+      c.unsaved = 0
+    }
     if (kind !== 'packet') return null
     c.frames++
     this.scheduleEmit()
