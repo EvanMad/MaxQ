@@ -48,6 +48,7 @@ src/
     replay/timeline.ts recorded times, and when it launched and landed
     replay/library.ts  lists the recordings in data/ for the Flights page, with a summary of each
     flight/FlightService.ts  the flight being recorded: start, end, resume
+    lockdown.ts        keeps the window on the app, and what it may ask the system for
     ipc.ts             request handlers for the renderer
     maps/MapLibrary.ts the maps saved for offline use: import, list, delete, read tiles
     maps/MapDownloads.ts  downloads an area into the library, one at a time
