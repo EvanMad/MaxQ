@@ -15,12 +15,14 @@ docs/       file formats, and how to support a new flight computer
 ## App
 
 ```bash
-npm install
+npm ci             # exactly the versions in package-lock.json; npm install to change one
 npm run dev        # run the app with hot reload
 npm run typecheck  # main/preload and renderer
 npm test           # unit tests, run under Electron's Node (for better-sqlite3)
 npm run build
 ```
+
+GitHub runs the last three on every PR (`.github/workflows/check.yml`).
 
 ### Layout
 
