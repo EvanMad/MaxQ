@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FIRST_DEVICE, type FlightSource, type Rocket } from '@shared/device'
+import type { FlightSource, Rocket } from '@shared/device'
+import { REPERIX } from '@shared/fixtures'
 
 // The views' panels pull in MapLibre, which needs a browser, and the rest what the preload provides.
 vi.mock('./rockets', () => ({}))
@@ -10,7 +11,7 @@ const config = { settings: {}, port: '', usb: null, baud: 115200 }
 const BOOSTER = { ...config, id: 'b', name: 'Booster', driver: 'reperix' }
 const SUSTAINER = { ...config, id: 's', name: 'Sustainer', driver: 'reperix' }
 const G2B2: Rocket = { id: 'g', name: 'G2B2', devices: [BOOSTER, SUSTAINER] }
-const FIRST_ROCKET: Rocket = { id: 'reperix', name: 'First', devices: [{ ...config, ...FIRST_DEVICE }] }
+const FIRST_ROCKET: Rocket = { id: 'reperix', name: 'First', devices: [{ ...config, ...REPERIX }] }
 const rockets = [FIRST_ROCKET, G2B2]
 const flight = (rocket: Rocket) => ({ rocket: { id: rocket.id, name: rocket.name }, devices: rocket.devices })
 
@@ -34,9 +35,9 @@ describe('currentRocket', () => {
 })
 
 describe('liveRocket', () => {
-  it('goes by the device for a recording that names no rocket', () => {
-    expect(liveRocket({ rocket: null, devices: FIRST_ROCKET.devices }, true, rockets)?.rocket).toBe(FIRST_ROCKET)
-    expect(liveRocket({ rocket: null, devices: FIRST_ROCKET.devices }, true, [G2B2])?.rocket).toMatchObject({ id: RECORDING, name: 'Reperix' })
+  it('is the one set up here or, failing that, as the recording has it', () => {
+    expect(liveRocket(flight(G2B2), true, rockets)?.rocket).toBe(G2B2)
+    expect(liveRocket(flight(G2B2), true, [FIRST_ROCKET])?.rocket).toMatchObject({ id: RECORDING, name: 'G2B2' })
     expect(liveRocket(flight(G2B2), false, rockets)).toBeNull()
   })
 })
@@ -46,11 +47,6 @@ describe('rocketFromRecording', () => {
     const added = rocketFromRecording(flight(G2B2), [FIRST_ROCKET])
     expect(added).toEqual(G2B2)
     expect(liveRocket(flight(G2B2), true, [added])).toMatchObject({ rocket: added, fromRecording: false })
-  })
-  it('is also found for a recording that names no rocket', () => {
-    const old = { rocket: null, devices: FIRST_ROCKET.devices }
-    const added = rocketFromRecording(old, [G2B2])
-    expect(liveRocket(old, true, [G2B2, added])?.rocket).toBe(added)
   })
   it('never has an id that is taken', () => {
     expect(rocketFromRecording(flight(G2B2), [G2B2]).id).not.toBe('g')

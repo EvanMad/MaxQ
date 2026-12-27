@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FIRST_DEVICE, rocketOf } from '@shared/device'
+import { rocketOf } from '@shared/device'
 import { RocketStore, sanitizeDevices, sanitizeRockets } from './RocketStore'
 
 let dir: string
@@ -83,13 +83,10 @@ describe('sanitizeRockets', () => {
 })
 
 describe('rocketOf', () => {
-  const OLD = { id: 'r2', name: 'Old', devices: [{ ...FIRST_DEVICE, port: '', usb: null, baud: 115200 }] }
-  const rockets = [ROCKET, OLD]
-  it('goes by the rocket recorded or, without one, by its device', () => {
-    expect(rocketOf({ rocket: { id: 'r1', name: 'Old name' }, devices: [FIRST_DEVICE] }, rockets)).toBe(ROCKET)
+  const rockets = [ROCKET, { ...ROCKET, id: 'r2' }]
+  it('goes by the id of the rocket recorded, whatever it is called now', () => {
+    expect(rocketOf({ rocket: { id: 'r1', name: 'Old name' }, devices: [] }, rockets)).toBe(ROCKET)
     expect(rocketOf({ rocket: { id: 'else', name: 'G2B2' }, devices: [BOOSTER] }, rockets)).toBeNull()
-    expect(rocketOf({ rocket: null, devices: [FIRST_DEVICE] }, rockets)).toBe(OLD)
-    expect(rocketOf({ rocket: null, devices: [FIRST_DEVICE] }, [ROCKET])).toBeNull()
   })
 })
 

@@ -144,8 +144,6 @@ name. They are saved in `rockets.json` in the user data folder. Like `layouts.js
 damaged, and left alone if a newer version of the app made it. A radio with a USB
 serial number is found again if its port changes.
 
-Recordings from before there were rockets name none. They are taken as being of the one that has their device.
-
 ## Recordings
 
 Each flight is one `.rpd` file in `data/` (a packaged build uses `recordings/` in

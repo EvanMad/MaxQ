@@ -8,9 +8,6 @@ This document specifies the **container**: how frames and flight details are
 stored. The bytes inside each frame are a message in the flight computer's own
 protocol, defined by its maker, not here (see [Messages](#messages)).
 
-Most existing recordings are version 1, which held a single Reperix. They stay
-valid: see [Version 1](#version-1).
-
 The reference implementation is `src/main/rpd/format.ts`.
 
 ## Container
@@ -29,6 +26,7 @@ Both are 32-bit big-endian integers, set with `PRAGMA application_id` and
 - `application_id` not `0x52504420`: not a recording. Refuse it.
 - `user_version` greater than the newest version the reader knows: written by
   newer software. Refuse it, rather than misread it.
+- `user_version` 1: from before 21 December 2026, and no longer read. Refuse it.
 - `user_version` 0: damaged. Refuse it.
 
 The file name is free. The app names its files
@@ -53,7 +51,7 @@ Exactly one row, with `id` 1.
 
 ### `rocket`
 
-The rocket flown: one row, with `id` 1, or none if it isn't known.
+The rocket flown: exactly one row, with `id` 1.
 
 | Column | Type | |
 |---|---|---|
@@ -163,26 +161,10 @@ Only one program writes to a recording at a time.
 | Version | |
 |---|---|
 | 2 | Several flight computers in one flight, and every message kept whole. |
-| 1 | One Reperix, payloads only. |
+| 1 | One Reperix, payloads only. No longer read. |
 
 A change that older readers would misread gets a new version number, and
 readers refuse versions newer than they know.
-
-### Version 1
-
-`user_version` is `1`. There is no `rocket` or `devices` table: the flight has
-one device, a Reperix, on an unnamed rocket. `flight` is as above, without `location`. `frames` has only its telemetry packets, taken apart:
-
-| Column | Type | |
-|---|---|---|
-| `id` | `INTEGER PRIMARY KEY AUTOINCREMENT` | as above |
-| `ts` | `TEXT NOT NULL` | as above |
-| `raw_hex` | `TEXT NOT NULL` | the hex payload alone, in either case. Skip rows that aren't an even number of hex digits, or are shorter than 40 bytes |
-| `rssi` | `INTEGER`, nullable | signal strength in dBm, if it was received |
-| `snr` | `INTEGER`, nullable | signal-to-noise ratio in dB, if it was received |
-
-The app reads these files as they are and never converts them. Resuming an
-interrupted version 1 flight adds version 1 rows.
 
 Older ground-station recordings (`packets.db`, `reperix_packets.db`) are not
 `.rpd` files. They have a `frames` table like this one but no `flight` table

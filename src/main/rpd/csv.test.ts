@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_DEVICE, type Device } from '@shared/device'
+import type { Device } from '@shared/device'
+import { REPERIX, ROCKET } from '@shared/fixtures'
 import { driverById } from '@shared/drivers'
 import type { FlightMeta } from '@shared/ipc'
 import { recordingToCsv } from './csv'
@@ -14,14 +15,14 @@ function payload(message = ''): string {
   return b.toString('hex').toUpperCase()
 }
 
-const FLIGHT: FlightMeta = { name: 'F', notes: '', startedAt: '2026-06-19T23:59:58.000Z', endedAt: null, location: '', rocket: null, devices: [FIRST_DEVICE] }
+const FLIGHT: FlightMeta = { name: 'F', notes: '', startedAt: '2026-06-19T23:59:58.000Z', endedAt: null, location: '', rocket: ROCKET, devices: [REPERIX] }
 const row = (id: number, ts: string, message = '', rssi: number | null = -60): RecordedFrame => {
   const raw = `RB${payload(message)}|${rssi === null ? '' : `Grssi${rssi}`}/Gsnr7`
   return { id, ts, device: 'reperix', raw, packet: driverById('reperix')!.read(raw)! }
 }
 
 describe('recordingToCsv', () => {
-  const csv = recordingToCsv(FLIGHT, FIRST_DEVICE, [row(1, '23:59:59.000'), row(2, '00:00:00.500', 'say "hi", ok', null)])
+  const csv = recordingToCsv(FLIGHT, REPERIX, [row(1, '23:59:59.000'), row(2, '00:00:00.500', 'say "hi", ok', null)])
   const [header, first, second, end] = csv.split('\r\n')
   const cols = (line: string) => Object.fromEntries(header.split(',').map((h, i) => [h, line.split(',')[i]]))
 

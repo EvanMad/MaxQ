@@ -90,8 +90,7 @@ export interface FlightMeta {
   endedAt: string | null
   /** Where it was launched; empty if not given. */
   location: string
-  /** Null in recordings from before the app had rockets. */
-  rocket: RocketRef | null
+  rocket: RocketRef
   /** The flight computers it records. */
   devices: readonly Device[]
 }

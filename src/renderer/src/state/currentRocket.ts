@@ -23,7 +23,7 @@ export function liveRocket(source: FlightSource | null, live: boolean, rockets: 
   const flown = rocketOf(source, rockets)
   return flown
     ? { rocket: flown, fromRecording: false, onScreen: true }
-    : { rocket: { id: RECORDING, name: source.rocket?.name ?? source.devices[0].name, devices: source.devices }, fromRecording: true, onScreen: true }
+    : { rocket: { id: RECORDING, name: source.rocket.name, devices: source.devices }, fromRecording: true, onScreen: true }
 }
 
 /** `selected`: a rocket's id, or `RECORDING`, which gives way to the first rocket once the replay is closed. */
@@ -69,7 +69,7 @@ export function useRocketData(current: CurrentRocket | null) {
 
 /** A rocket to set up here from what a recording says of it. */
 export function rocketFromRecording({ rocket, devices }: FlightSource, rockets: readonly Rocket[]): Rocket {
-  const { id, name } = rocket ?? { id: crypto.randomUUID(), name: devices[0].name } // found again by its device
+  const { id, name } = rocket
   return {
     id: rockets.some(r => r.id === id) ? crypto.randomUUID() : id,
     name,

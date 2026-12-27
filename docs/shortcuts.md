@@ -43,11 +43,6 @@ entry when it is no longer true.
 - **`enable-unsafe-swiftshader` is on**, so the map draws on laptops without graphics acceleration. Chromium
   warns against it for untrusted pages. The app only loads its own.
 
-## Kept for old recordings
-
-`data/` has some, and they must always open.
-
-- `rpd/format.ts` reads version 1 recordings, of a single Reperix, which is taken as `FIRST_DEVICE`.
-- `rocketOf` finds the rocket of a recording that names none by its device.
+## Kept from before
 
 `scripts/*.py`, except `fake-radio.py`, read the old `packets.db`. Nothing in the app uses them.
