@@ -41,13 +41,6 @@ export interface Rocket extends RocketRef {
 /** The only device before there could be several. Recordings from then are taken as coming from it. */
 export const FIRST_DEVICE: Device = { id: 'reperix', name: 'Reperix', driver: 'reperix', settings: {} }
 
-/** The rocket that what was set up before there were rockets belongs to. */
-export const FIRST_ROCKET: Rocket = {
-  id: 'reperix',
-  name: 'My rocket',
-  devices: [{ ...FIRST_DEVICE, port: '', usb: null, baud: DEFAULT_BAUD }],
-}
-
 /** What a flight says it is of. */
 export interface FlightSource {
   /** Null in recordings from before there were rockets. */

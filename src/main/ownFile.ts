@@ -78,10 +78,6 @@ export class OwnFile<T> {
     }
   }
 
-  get keptAsFound(): boolean {
-    return this.readOnly
-  }
-
   save(text: string): void {
     if (this.readOnly) throw new FileError(`Not saving over ${basename(this.path)}, which couldn't be read`, 'unreadable')
     writeWhole(this.path, text)

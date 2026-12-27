@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { DEFAULT_BAUD, FIRST_ROCKET, rocketOf, type Device, type FlightSource, type Rocket, type RocketRef } from '@shared/device'
+import { DEFAULT_BAUD, rocketOf, type Device, type FlightSource, type Rocket, type RocketRef } from '@shared/device'
 import { useFlight } from './flight'
 import { useReplay } from './replay'
 import { useRockets, useSelection } from './rockets'
@@ -69,7 +69,7 @@ export function useRocketData(current: CurrentRocket | null) {
 
 /** A rocket to set up here from what a recording says of it. */
 export function rocketFromRecording({ rocket, devices }: FlightSource, rockets: readonly Rocket[]): Rocket {
-  const { id, name } = rocket ?? { id: FIRST_ROCKET.id, name: devices[0].name }
+  const { id, name } = rocket ?? { id: crypto.randomUUID(), name: devices[0].name } // found again by its device
   return {
     id: rockets.some(r => r.id === id) ? crypto.randomUUID() : id,
     name,

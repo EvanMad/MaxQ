@@ -2,41 +2,35 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FIRST_DEVICE, FIRST_ROCKET, rocketOf } from '@shared/device'
+import { FIRST_DEVICE, rocketOf } from '@shared/device'
 import { RocketStore, sanitizeDevices, sanitizeRockets } from './RocketStore'
 
 let dir: string
 let path: string
-let old: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'rockets-'))
   path = join(dir, 'rockets.json')
-  old = join(dir, 'devices.json')
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 const BOOSTER = { id: 'f1', name: 'Booster', driver: 'fluctus', settings: { band: '1', channel: '04' }, port: '/dev/a', usb: '1:2:A', baud: 9600 }
 
 const ROCKET = { id: 'r1', name: 'G2B2', devices: [BOOSTER] }
-const open = () => new RocketStore(path, old)
+const open = () => new RocketStore(path)
 
 describe('RocketStore', () => {
-  it('starts empty, or with the devices set up before there were rockets', () => {
-    expect(open()).toMatchObject({ isNew: true, rockets: [] })
-    writeFileSync(old, JSON.stringify({ version: 1, devices: [{ ...BOOSTER, enabled: false }] }))
-    expect(open()).toMatchObject({ isNew: true, rockets: [{ id: FIRST_ROCKET.id, name: 'My rocket', devices: [BOOSTER] }] })
-    expect(readdirSync(dir)).toEqual(['devices.json'])
+  it('starts empty, and makes no file until something is saved', () => {
+    expect(open()).toMatchObject({ rockets: [], problem: null })
+    expect(readdirSync(dir)).toEqual([])
   })
 
   it('reads back what it saved', () => {
     const first = open()
     first.save([ROCKET])
-    expect(first.isNew).toBe(false)
     const store = open()
-    expect(store.isNew).toBe(false)
     expect(store.rockets).toEqual([ROCKET])
     store.save([])
-    expect(open()).toMatchObject({ isNew: false, rockets: [] })
+    expect(open()).toMatchObject({ rockets: [] })
   })
 
   it('says why it could not save, and keeps what it had', () => {
@@ -57,7 +51,7 @@ describe('RocketStore', () => {
 
   it('sets a damaged file aside', () => {
     writeFileSync(path, '{oops')
-    expect(open()).toMatchObject({ isNew: true, rockets: [] })
+    expect(open()).toMatchObject({ rockets: [] })
     const [aside] = readdirSync(dir)
     expect(aside).toMatch(/^rockets\.json\.damaged-/)
     expect(readFileSync(join(dir, aside), 'utf8')).toBe('{oops')
@@ -69,14 +63,14 @@ describe('RocketStore', () => {
     const newer = JSON.stringify({ version: 2, rockets: [], fleets: ['one'] })
     writeFileSync(path, newer)
     const store = open()
-    expect(store).toMatchObject({ isNew: false, rockets: [], problem: 'rockets.json needs a newer version of the app' })
+    expect(store).toMatchObject({ rockets: [], problem: 'rockets.json needs a newer version of the app' })
     expect(() => store.save([ROCKET])).toThrow(/Not saving over rockets.json/)
     expect(store.rockets).toEqual([])
     expect(readFileSync(path, 'utf8')).toBe(newer)
 
     rmSync(path)
     mkdirSync(path) // can't be read as a file
-    expect(open()).toMatchObject({ isNew: false, rockets: [], problem: "Couldn't open rockets.json" })
+    expect(open()).toMatchObject({ rockets: [], problem: "Couldn't open rockets.json" })
     expect(readdirSync(dir)).toEqual(['rockets.json'])
   })
 })
@@ -89,11 +83,12 @@ describe('sanitizeRockets', () => {
 })
 
 describe('rocketOf', () => {
-  const rockets = [ROCKET, FIRST_ROCKET]
+  const OLD = { id: 'r2', name: 'Old', devices: [{ ...FIRST_DEVICE, port: '', usb: null, baud: 115200 }] }
+  const rockets = [ROCKET, OLD]
   it('goes by the rocket recorded or, without one, by its device', () => {
     expect(rocketOf({ rocket: { id: 'r1', name: 'Old name' }, devices: [FIRST_DEVICE] }, rockets)).toBe(ROCKET)
     expect(rocketOf({ rocket: { id: 'else', name: 'G2B2' }, devices: [BOOSTER] }, rockets)).toBeNull()
-    expect(rocketOf({ rocket: null, devices: [FIRST_DEVICE] }, rockets)).toBe(FIRST_ROCKET)
+    expect(rocketOf({ rocket: null, devices: [FIRST_DEVICE] }, rockets)).toBe(OLD)
     expect(rocketOf({ rocket: null, devices: [FIRST_DEVICE] }, [ROCKET])).toBeNull()
   })
 })

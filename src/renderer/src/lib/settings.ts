@@ -1,10 +1,7 @@
 import { useCallback, useState } from 'react'
 
-/** Settings kept in localStorage as JSON. Keys match what earlier versions saved. */
+/** Settings kept in localStorage as JSON. */
 const SETTINGS = {
-  /** The radio's, from before devices had their own. Only read, to set up the first rocket. */
-  serialPort: { key: 'serial-port', fallback: '' },
-  baudRate:   { key: 'baud-rate',   fallback: 115200 },
   /** The id of the rocket selected. */
   rocket: { key: 'rocket', fallback: '' },
   /** The sidebar of the rocket open: its width in pixels, and whether only its icons are shown. */

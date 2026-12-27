@@ -59,8 +59,8 @@ export interface IpcDeps {
   /** Maps saved for offline use. */
   maps: MapLibrary
   downloads: MapDownloads
-  /** Folders of map tiles kept from looking around online. */
-  viewedMapDirs: readonly string[]
+  /** Folder of map tiles kept from looking around online. */
+  viewedMapDir: string
   /** Sends an event down the telemetry channel. */
   telemetry(event: TelemetryEvent): void
   window(): BrowserWindow | null
@@ -74,7 +74,7 @@ export interface IpcDeps {
  * no flight (nothing recorded, radios can't connect); a flight (radio frames
  * saved into it); or a replay (screens fed from a recording, radios locked).
  */
-export function registerIpcHandlers({ rockets, connections, flights, replay, library, layouts, maps, downloads, viewedMapDirs, telemetry, window }: IpcDeps): void {
+export function registerIpcHandlers({ rockets, connections, flights, replay, library, layouts, maps, downloads, viewedMapDir, telemetry, window }: IpcDeps): void {
   /** Only a file name the library lists, so the renderer can't name a path elsewhere. */
   const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
   const NOT_IN_LIBRARY = 'Recording not found'
@@ -102,7 +102,7 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
   /** The active flight's rocket as it is set up now. */
   const flying = () => (flights.active ? rocketOf(flights.active, rockets.rockets) : null)
 
-  ipcMain.handle(IPC.rocketsGet, () => ({ rockets: rockets.rockets, isNew: rockets.isNew, problem: rockets.problem }))
+  ipcMain.handle(IPC.rocketsGet, () => ({ rockets: rockets.rockets, problem: rockets.problem }))
 
   ipcMain.handle(IPC.rocketsSave, (_e, list: unknown): RocketsSaveResult => {
     const before = flying()
@@ -325,13 +325,10 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
   ipcMain.handle(IPC.mapsCancel, () => downloads.cancel())
   ipcMain.handle(IPC.mapsGetDownload, () => downloads.state)
 
-  ipcMain.handle(IPC.mapsViewedSize, async () => {
-    const sizes = await Promise.all(viewedMapDirs.map(folderSize))
-    return sizes.reduce((a, b) => a + b, 0)
-  })
+  ipcMain.handle(IPC.mapsViewedSize, () => folderSize(viewedMapDir))
   ipcMain.handle(IPC.mapsClearViewed, async (): Promise<MapRemoveResult> => {
     try {
-      await Promise.all(viewedMapDirs.map(deleteFolder))
+      await deleteFolder(viewedMapDir)
       return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }

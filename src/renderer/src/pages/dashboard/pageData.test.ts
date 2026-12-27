@@ -56,9 +56,9 @@ describe('sanitizePages', () => {
     expect(page.panels).toHaveLength(1)
   })
 
-  it('gives pages from before there were rockets to the first, and imported ones to the rocket asked for', () => {
-    const file = [{ id: 'p' }, { id: 'q', rocket: 'r1' }]
-    expect(sanitizePages(file)!.map(p => p.rocket)).toEqual(['reperix', 'r1'])
+  it('keeps pages with their rocket, and gives imported ones to the rocket asked for', () => {
+    const file = [{ id: 'p', rocket: 'r1' }, { id: 'q', rocket: 'r3' }]
+    expect(sanitizePages(file)!.map(p => p.rocket)).toEqual(['r1', 'r3'])
     expect(sanitizePages(file, { rocket: 'r2' })!.map(p => p.rocket)).toEqual(['r2', 'r2'])
   })
 

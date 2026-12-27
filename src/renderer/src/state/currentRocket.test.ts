@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FIRST_ROCKET, type FlightSource, type Rocket } from '@shared/device'
+import { FIRST_DEVICE, type FlightSource, type Rocket } from '@shared/device'
 
 // The views' panels pull in MapLibre, which needs a browser, and the rest what the preload provides.
 vi.mock('./rockets', () => ({}))
@@ -10,6 +10,7 @@ const config = { settings: {}, port: '', usb: null, baud: 115200 }
 const BOOSTER = { ...config, id: 'b', name: 'Booster', driver: 'reperix' }
 const SUSTAINER = { ...config, id: 's', name: 'Sustainer', driver: 'reperix' }
 const G2B2: Rocket = { id: 'g', name: 'G2B2', devices: [BOOSTER, SUSTAINER] }
+const FIRST_ROCKET: Rocket = { id: 'reperix', name: 'First', devices: [{ ...config, ...FIRST_DEVICE }] }
 const rockets = [FIRST_ROCKET, G2B2]
 const flight = (rocket: Rocket) => ({ rocket: { id: rocket.id, name: rocket.name }, devices: rocket.devices })
 
@@ -46,12 +47,13 @@ describe('rocketFromRecording', () => {
     expect(added).toEqual(G2B2)
     expect(liveRocket(flight(G2B2), true, [added])).toMatchObject({ rocket: added, fromRecording: false })
   })
-  it('never has an id that is taken', () => {
+  it('is also found for a recording that names no rocket', () => {
     const old = { rocket: null, devices: FIRST_ROCKET.devices }
-    const mine = { ...FIRST_ROCKET, devices: [SUSTAINER] } // its first device since removed
-    const added = rocketFromRecording(old, [mine])
-    expect(added.id).not.toBe(mine.id)
-    expect(liveRocket(old, true, [mine, added])?.rocket).toBe(added)
+    const added = rocketFromRecording(old, [G2B2])
+    expect(liveRocket(old, true, [G2B2, added])?.rocket).toBe(added)
+  })
+  it('never has an id that is taken', () => {
+    expect(rocketFromRecording(flight(G2B2), [G2B2]).id).not.toBe('g')
   })
 })
 

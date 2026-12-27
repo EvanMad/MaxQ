@@ -144,8 +144,7 @@ name. They are saved in `rockets.json` in the user data folder. Like `layouts.js
 damaged, and left alone if a newer version of the app made it. A radio with a USB
 serial number is found again if its port changes.
 
-What was set up before there were rockets becomes the first one, whose id is always
-`reperix`, as is its device's. Recordings that name no rocket are taken as its.
+Recordings from before there were rockets name none. They are taken as being of the one that has their device.
 
 ## Recordings
 
