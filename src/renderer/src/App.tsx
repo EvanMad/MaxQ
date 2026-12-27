@@ -189,7 +189,7 @@ export default function App() {
         </div>
       </div>
       <StartFlightDialog />
-      {creatingRocket && <NewRocketDialog onClose={() => setCreatingRocket(false)} onCreate={rocket => void addRocket(rocket)} />}
+      {creatingRocket && <NewRocketDialog onClose={() => setCreatingRocket(false)} onCreate={rocket => addRocket(rocket)} />}
       <Dialog open={!!deletingRocket} onClose={() => setDeletingRocket(null)} title={`Delete “${deletingRocket?.rocket.name}”?`}>
         {deletingRocket?.problem && <p className="mb-4 text-xs text-destructive">{deletingRocket.problem}</p>}
         <div className="flex justify-end gap-2">

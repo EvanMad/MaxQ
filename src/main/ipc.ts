@@ -79,6 +79,20 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
   const libraryPath = (file: unknown) => (typeof file === 'string' ? library.pathOf(file) : null)
   const NOT_IN_LIBRARY = 'Recording not found'
 
+  /** The path picked, or null if the dialog was cancelled. */
+  async function askWhereToSave(options: Electron.SaveDialogOptions): Promise<string | null> {
+    const win = window()
+    const { canceled, filePath } = await (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options))
+    return canceled || !filePath ? null : filePath
+  }
+
+  async function askForFile(options: Electron.OpenDialogOptions): Promise<string | null> {
+    const win = window()
+    const one: Electron.OpenDialogOptions = { ...options, properties: ['openFile'] }
+    const { canceled, filePaths } = await (win ? dialog.showOpenDialog(win, one) : dialog.showOpenDialog(one))
+    return canceled ? null : (filePaths[0] ?? null)
+  }
+
   ipcMain.handle(IPC.listPorts, () => SerialService.listPorts())
 
   // ── Rockets ────────────────────────────────────────────────────────────────
@@ -88,7 +102,7 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
   /** The active flight's rocket as it is set up now. */
   const flying = () => (flights.active ? rocketOf(flights.active, rockets.rockets) : null)
 
-  ipcMain.handle(IPC.rocketsGet, () => ({ rockets: rockets.rockets, isNew: rockets.isNew }))
+  ipcMain.handle(IPC.rocketsGet, () => ({ rockets: rockets.rockets, isNew: rockets.isNew, problem: rockets.problem }))
 
   ipcMain.handle(IPC.rocketsSave, (_e, list: unknown): RocketsSaveResult => {
     const before = flying()
@@ -199,16 +213,15 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
       defaultPath: join(app.getPath('downloads'), `${(file as string).slice(0, -RECORDING_EXTENSION.length)}.csv`),
       filters: [{ name: 'CSV', extensions: ['csv'] }],
     }
-    const win = window()
-    const target = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
-    if (target.canceled || !target.filePath) return { ok: false }
+    const target = await askWhereToSave(options)
+    if (!target) return { ok: false }
     try {
       if (csvs.length === 1) {
-        await writeFile(target.filePath, csvs[0].csv, 'utf8')
-        return { ok: true, path: target.filePath }
+        await writeFile(target, csvs[0].csv, 'utf8')
+        return { ok: true, path: target }
       }
       // The dialog only asked about the name picked, so files named after it never replace anything.
-      const stem = target.filePath.replace(/\.csv$/i, '')
+      const stem = target.replace(/\.csv$/i, '')
       const paths = csvs.map(({ device }, i) => {
         const same = csvs.slice(0, i).filter(c => c.device === device).length
         return `${stem} - ${device}${same ? ` ${same + 1}` : ''}.csv`
@@ -250,14 +263,13 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
       defaultPath: join(app.getPath('downloads'), `${fileStem(name)}.json`),
       filters: [{ name: 'Layouts', extensions: ['json'] }],
     }
-    const win = window()
-    const target = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
-    if (target.canceled || !target.filePath) return { ok: false }
+    const target = await askWhereToSave(options)
+    if (!target) return { ok: false }
     try {
-      writeLayoutFile(target.filePath, pages)
-      return { ok: true, path: target.filePath }
+      writeLayoutFile(target, pages)
+      return { ok: true, path: target }
     } catch (err) {
-      return { ok: false, error: `Couldn't save: ${(err as Error).message}` }
+      return { ok: false, error: (err as Error).message }
     }
   })
 
@@ -265,13 +277,10 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
     const options: Electron.OpenDialogOptions = {
       title: 'Import pages',
       defaultPath: app.getPath('downloads'),
-      properties: ['openFile'],
       filters: [{ name: 'Layouts', extensions: ['json'] }],
     }
-    const win = window()
-    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-    const file = picked.filePaths[0]
-    if (picked.canceled || !file) return { ok: false }
+    const file = await askForFile(options)
+    if (!file) return { ok: false }
     try {
       return { ok: true, pages: readLayoutFile(file), file: basename(file) }
     } catch (err) {
@@ -287,13 +296,10 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
     const options: Electron.OpenDialogOptions = {
       title: 'Import a map',
       defaultPath: app.getPath('downloads'),
-      properties: ['openFile'],
       filters: [{ name: 'Protomaps maps', extensions: [MAP_EXTENSION.slice(1)] }],
     }
-    const win = window()
-    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-    const file = picked.filePaths[0]
-    if (picked.canceled || !file) return { ok: false }
+    const file = await askForFile(options)
+    if (!file) return { ok: false }
     try {
       return { ok: true, file: await maps.import(file) }
     } catch (err) {
@@ -349,13 +355,10 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
     const options: Electron.OpenDialogOptions = {
       title: 'Open a recording',
       defaultPath: library.dir,
-      properties: ['openFile'],
       filters: [{ name: 'Flight recordings', extensions: [RECORDING_EXTENSION.slice(1)] }],
     }
-    const win = window()
-    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-    if (picked.canceled || picked.filePaths.length === 0) return { ok: false }
-    return load(picked.filePaths[0])
+    const file = await askForFile(options)
+    return file ? load(file) : { ok: false }
   })
 
   ipcMain.handle(IPC.replayOpenRecording, (_e, file: unknown): ReplayLoadResult => {

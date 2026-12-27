@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -39,6 +39,15 @@ describe('RocketStore', () => {
     expect(open()).toMatchObject({ isNew: false, rockets: [] })
   })
 
+  it('says why it could not save, and keeps what it had', () => {
+    const store = open()
+    store.save([ROCKET])
+    mkdirSync(`${path}.tmp`) // in the way of writing
+    expect(() => store.save([])).toThrow(/^Couldn't save rockets\.json: /)
+    expect(store.rockets).toEqual([ROCKET])
+    expect(readFileSync(path, 'utf8')).toContain('G2B2')
+  })
+
   it('never changes what kind of device an id stands for', () => {
     const store = open()
     store.save([ROCKET])
@@ -52,6 +61,23 @@ describe('RocketStore', () => {
     const [aside] = readdirSync(dir)
     expect(aside).toMatch(/^rockets\.json\.damaged-/)
     expect(readFileSync(join(dir, aside), 'utf8')).toBe('{oops')
+    writeFileSync(path, '{oops')
+    expect(open().problem).toMatch(/^rockets\.json is damaged; kept as rockets\.json\.damaged-/)
+  })
+
+  it("leaves a newer app's file alone, or one it can't open, and won't save over it", () => {
+    const newer = JSON.stringify({ version: 2, rockets: [], fleets: ['one'] })
+    writeFileSync(path, newer)
+    const store = open()
+    expect(store).toMatchObject({ isNew: false, rockets: [], problem: 'rockets.json needs a newer version of the app' })
+    expect(() => store.save([ROCKET])).toThrow(/Not saving over rockets.json/)
+    expect(store.rockets).toEqual([])
+    expect(readFileSync(path, 'utf8')).toBe(newer)
+
+    rmSync(path)
+    mkdirSync(path) // can't be read as a file
+    expect(open()).toMatchObject({ isNew: false, rockets: [], problem: "Couldn't open rockets.json" })
+    expect(readdirSync(dir)).toEqual(['rockets.json'])
   })
 })
 

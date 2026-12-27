@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from 'react'
 import { FRAME_HISTORY_LIMIT, type FrameRow } from '@shared/ipc'
 import type { Device, FlightSource } from '@shared/device'
 import { driverById, type Driver, type Telemetry } from '@shared/drivers'
+import { DAY_MS, receiveTimestamp, timeOfDayMs } from '@shared/time'
+import { createStore } from '@/lib/createStore'
 
 /**
  * The renderer's one copy of telemetry: the active flight's recent frames, each
@@ -34,11 +35,12 @@ export interface DeviceData {
   lastReceived: number | null
 }
 
-/** The devices of the flight or replay on screen, in the order they were set up. Replaced, never mutated. */
-let data: readonly DeviceData[] = []
-/** The flight they are from; null with nothing on screen. */
-let source: FlightSource | null = null
-const listeners = new Set<() => void>()
+const telemetry = createStore({
+  /** The devices of the flight or replay on screen, in the order they were set up. Replaced, never mutated. */
+  data: [] as readonly DeviceData[],
+  /** The flight they are from; null with nothing on screen. */
+  source: null as FlightSource | null,
+})
 let started = false
 
 /** Frames that arrive while history is loading, and when; null when no load is running. */
@@ -72,17 +74,11 @@ export function withDevices(list: readonly Device[], from: readonly DeviceData[]
   })
 }
 
-function publish(next: readonly DeviceData[], from = source): void {
-  data = next
-  source = from
-  listeners.forEach(l => l())
-}
-
 /** Replaces everything on screen with the active flight's recent frames (none without a flight). */
 function loadHistory(): void {
   const gen = ++generation
   pending = []
-  publish([], null)
+  telemetry.set({ data: [], source: null })
   window.api
     .getFrames(HISTORY_LIMIT)
     .catch(() => ({ source: null, frames: [] as FrameRow[] }))
@@ -93,7 +89,7 @@ function loadHistory(): void {
       // The load may already include some.
       for (const { row, at } of pending ?? []) if (row.id > lastId) next = addFrames(next, [row], at)
       pending = null
-      publish(next, loaded.source)
+      telemetry.set({ data: next, source: loaded.source })
     })
 }
 
@@ -108,51 +104,42 @@ export function startTelemetry(): void {
       if (event.frames) {
         generation++
         pending = null
-        publish(addFrames(withDevices(event.source.devices), event.frames, null), event.source)
+        telemetry.set({ data: addFrames(withDevices(event.source.devices), event.frames, null), source: event.source })
       } else {
         loadHistory()
       }
     } else if (event.type === 'devices') {
-      if (!pending) publish(withDevices(event.devices, data), source && { ...source, devices: event.devices }) // a load brings its own
+      if (pending) return // a load brings its own
+      const { data, source } = telemetry.get()
+      telemetry.set({ data: withDevices(event.devices, data), source: source && { ...source, devices: event.devices } })
     } else if (pending) {
       pending.push({ row: event.frame, at: Date.now() }) // read once its device is known
     } else {
-      publish(addFrames(data, [event.frame], Date.now()))
+      telemetry.patch({ data: addFrames(telemetry.get().data, [event.frame], Date.now()) })
     }
   })
 
   loadHistory()
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-const DAY_MS = 86_400_000
 /** A time up to this far ahead is taken as clocks disagreeing, not as yesterday. */
 const CLOCK_SLACK_MS = 60_000
-
-function timeOfDay(ts: string): number {
-  const [h, m, s] = ts.split(':')
-  return (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000
-}
 
 /**
  * Milliseconds from a frame's receive time to `until`, another receive time, or
  * now. Receive times have no date, so this is only right for less than a day.
  */
-export function msSince(ts: string, until = new Date().toISOString().slice(11, 23)): number {
-  const ms = Math.round((timeOfDay(until) - timeOfDay(ts) + DAY_MS) % DAY_MS)
+export function msSince(ts: string, until = receiveTimestamp()): number {
+  const ms = Math.round(((timeOfDayMs(until) ?? NaN) - (timeOfDayMs(ts) ?? NaN) + DAY_MS) % DAY_MS)
   return ms > DAY_MS - CLOCK_SLACK_MS ? 0 : ms
 }
 
 /** Everything received in the flight or replay on screen, by device. Never mix two devices' values. */
 export function useTelemetry(): readonly DeviceData[] {
-  return useSyncExternalStore(subscribe, () => data)
+  return telemetry.use(s => s.data)
 }
 
 /** The flight that telemetry is from: the active one, the last one, or the replay's. Null with nothing on screen. */
 export function useTelemetrySource(): FlightSource | null {
-  return useSyncExternalStore(subscribe, () => source)
+  return telemetry.use(s => s.source)
 }

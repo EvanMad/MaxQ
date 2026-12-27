@@ -1,8 +1,10 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { readFileSync } from 'fs'
+import { basename } from 'path'
 import { DEFAULT_BAUD, DEVICE_NAME_MAX, FIRST_ROCKET, ROCKET_NAME_MAX, type DeviceConfig, type Rocket } from '@shared/device'
 import { driverById, driverSettings } from '@shared/drivers'
+import { FileError, OwnFile, isObject, readText } from '../ownFile'
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const VERSION = 1
 
 /** The usable devices in `raw`, with anything missing or wrong filled in. */
 export function sanitizeDevices(raw: unknown): DeviceConfig[] {
@@ -40,14 +42,35 @@ export function sanitizeRockets(raw: unknown): Rocket[] {
   })
 }
 
+/** The rockets in a file. Throws a FileError if it isn't one this version can use. */
+function readRocketsFile(path: string): Rocket[] {
+  const name = basename(path)
+  const text = readText(path)
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new FileError(`${name} is damaged`, 'damaged')
+  }
+  if (isObject(data) && typeof data.version === 'number' && data.version > VERSION) {
+    throw new FileError(`${name} needs a newer version of the app`, 'newer')
+  }
+  if (!isObject(data) || !Array.isArray(data.rockets)) throw new FileError(`${name} is damaged`, 'damaged')
+  return sanitizeRockets(data.rockets)
+}
+
 /** The rockets the user has set up, in rockets.json. */
 export class RocketStore {
+  private readonly file: OwnFile<Rocket[]>
   private list: Rocket[]
-  /** Nothing has been saved yet, or it couldn't be read. */
+  /** Nothing has been saved yet, or it was damaged. */
   isNew = false
+  /** Why the file couldn't be used, if it couldn't. */
+  problem: string | null = null
 
   /** `devicesPath`: devices.json, which held the devices before there were rockets. */
-  constructor(private readonly path: string, private readonly devicesPath: string) {
+  constructor(path: string, private readonly devicesPath: string) {
+    this.file = new OwnFile(path, readRocketsFile)
     this.list = this.load()
   }
 
@@ -62,24 +85,16 @@ export class RocketStore {
       const before = this.list.find(p => p.id === r.id)?.devices ?? []
       if (r.devices.some(d => before.some(p => p.id === d.id && p.driver !== d.driver))) throw new Error("A device can't change type")
     }
-    // Written beside the file, then renamed over it, so a crash leaves the old one whole.
-    const tmp = `${this.path}.tmp`
-    writeFileSync(tmp, `${JSON.stringify({ version: 1, rockets: next }, null, 2)}\n`, 'utf8')
-    renameSync(tmp, this.path)
+    this.file.save(`${JSON.stringify({ version: VERSION, rockets: next }, null, 2)}\n`)
     this.list = next
     this.isNew = false
   }
 
   private load(): Rocket[] {
-    if (existsSync(this.path)) {
-      try {
-        const data: unknown = JSON.parse(readFileSync(this.path, 'utf8'))
-        if (isObject(data) && Array.isArray(data.rockets)) return sanitizeRockets(data.rockets)
-      } catch {
-        // Not JSON: set aside below.
-      }
-      renameSync(this.path, `${this.path}.damaged-${Date.now()}`)
-    }
+    const { value, error } = this.file.load()
+    if (value) return value
+    this.problem = error ?? null
+    if (this.file.keptAsFound) return []
     this.isNew = true
     return this.fromDevices()
   }

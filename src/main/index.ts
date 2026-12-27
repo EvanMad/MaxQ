@@ -2,6 +2,7 @@ import { app, dialog, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
+import { receiveTimestamp } from '@shared/time'
 import { DeviceConnections } from './devices/DeviceConnections'
 import { FlightService } from './flight/FlightService'
 import { registerIpcHandlers } from './ipc'
@@ -18,6 +19,14 @@ import { ReplayService } from './replay/ReplayService'
 // views and maps. Pinned first, so the app's name can't move it.
 app.setPath('userData', app.getPath('userData'))
 app.setName('MaxQ Ground Station')
+
+// Two copies would save over each other's setup, and only one can have a radio. Not in
+// development, where a restart can begin before the last copy has gone.
+if (!is.dev && !app.requestSingleInstanceLock()) app.exit()
+app.on('second-instance', () => {
+  if (mainWindow?.isMinimized()) mainWindow.restore()
+  mainWindow?.focus()
+})
 
 registerMapScheme() // must happen before the app is ready
 // Draws the map with the processor when graphics acceleration isn't available, as on
@@ -54,11 +63,6 @@ function sendMapDownload(state: MapDownload): void {
  */
 function recordingsDir(): string {
   return is.dev ? join(process.cwd(), 'data') : join(app.getPath('userData'), 'recordings')
-}
-
-/** Receive time as stored in the database: UTC `HH:MM:SS.mmm`. */
-function receiveTimestamp(): string {
-  return new Date().toISOString().slice(11, 23)
 }
 
 /** Closing the window mid-flight asks first, and ends the flight properly if confirmed. */

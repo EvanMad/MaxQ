@@ -1,6 +1,7 @@
 import type { Device } from '@shared/device'
 import { driverById } from '@shared/drivers'
 import type { FrameRow, LaunchSpan, ReplayTimeline } from '@shared/ipc'
+import { DAY_MS, timeOfDayMs } from '@shared/time'
 import type { RecordedFrame } from '../rpd/format'
 
 /**
@@ -12,16 +13,6 @@ import type { RecordedFrame } from '../rpd/format'
 export const SESSION_GAP_MS = 10 * 60_000
 /** How long a replay pauses at the break between two sessions. */
 export const SESSION_BREAK_MS = 2000
-
-const DAY_MS = 86_400_000
-const TS_RE = /^(\d{1,2}):(\d{2}):(\d{2}(?:\.\d+)?)$/
-
-/** `HH:MM:SS.mmm` to milliseconds since midnight; null if it is not that shape. */
-export function timeOfDayMs(ts: string): number | null {
-  const m = TS_RE.exec(ts.trim())
-  if (!m) return null
-  return (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000
-}
 
 /**
  * When each frame plays, in ms from the first. Timestamps carry no date, so a
