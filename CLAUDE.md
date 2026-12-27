@@ -15,7 +15,7 @@ Work in a worktree: Evan is using the main checkout, so don't switch its branch 
    ```bash
    git fetch
    git worktree add --no-track -b fix/name .claude/worktrees/name origin/main
-   cp -cR node_modules .claude/worktrees/name/   # instant on macOS; npm ci can't run, as the lockfile isn't in git
+   cp -cR node_modules .claude/worktrees/name/   # instant on macOS; npm ci works too
    ```
    Do everything below in there, with its own paths. If the task changes dependencies, `npm install` there too.
 2. Make the smallest change that solves it. Add tests for logic. Update the docs it makes wrong.

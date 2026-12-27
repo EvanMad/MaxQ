@@ -15,12 +15,28 @@ docs/       file formats, and how to support a new flight computer
 ## App
 
 ```bash
-npm install
+npm ci             # exactly the versions in package-lock.json; npm install to change one
 npm run dev        # run the app with hot reload
 npm run typecheck  # main/preload and renderer
 npm test           # unit tests, run under Electron's Node (for better-sqlite3)
 npm run build
+npm run package    # the installable app, in dist/, for the system this is run on
 ```
+
+GitHub runs the last three on every PR (`.github/workflows/check.yml`).
+
+### Packaging
+
+`electron-builder.yml` says how the app is packaged: a `.dmg` on macOS, an installer on Windows and
+an AppImage on Linux. Each has to be made on its own system; only macOS has been tried.
+
+It isn't signed by a known developer, so macOS blocks it when downloaded until it is allowed in
+System Settings → Privacy & Security. That needs a paid Apple developer account to avoid.
+
+`dependencies` in `package.json` are what the main process loads when running, and are packaged. The
+page is bundled, so what only it uses goes in `devDependencies`.
+
+An installed copy and `npm run dev` share the user data folder, so don't change rockets or views in both at once.
 
 ### Layout
 
@@ -35,11 +51,13 @@ src/
       telemetrum/      the same for Altus Metrum's TeleMetrum (v2 and newer), through a TeleDongle
       fields.ts        for describing a packet as a table of fields
       lines.ts         splits the stream of a ground station that sends a message a line
+    time.ts            the times frames are received at
     device.ts          a rocket and its flight computers, as the user has set them up
     ipc.ts             the main <-> renderer contract (channels, events, window.api type)
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together
     rockets/RocketStore.ts        rockets.json: the rockets the user has set up
+    ownFile.ts         keeps rockets.json and layouts.json safe from crashes and other versions
     devices/DeviceConnections.ts  a flight's radios, each connected and failing on its own
     serial/SerialService.ts       opening, closing and reading one serial port
     rpd/format.ts      the .rpd recording format: the only code that reads or writes it
@@ -66,6 +84,7 @@ src/
     state/flight.ts    the active flight, as the main process reports it
     state/currentRocket.ts  the rocket that is open, and its devices' data
     routes.ts          the fixed pages: Flights, Maps, Debug, Settings
+    lib/createStore.ts what everything in state/ is kept in
     lib/settings.ts    persisted settings
     pages/dashboard/   each rocket's views: panels on a grid, saved to layouts.json
       panelDevice.ts   which device's data a panel shows
@@ -111,7 +130,8 @@ for replays.
 The sidebar lists the rockets. The one open has a second sidebar with its views and its Setup.
 A rocket is set up once: its flight computers, each with a name
 and its own radio. A flight is of one rocket, and its recording keeps the rocket's
-name. They are saved in `rockets.json` in the user data folder. A radio with a USB
+name. They are saved in `rockets.json` in the user data folder. Like `layouts.json`, it is set aside if it is
+damaged, and left alone if a newer version of the app made it. A radio with a USB
 serial number is found again if its port changes.
 
 What was set up before there were rockets becomes the first one, whose id is always
@@ -152,8 +172,8 @@ is a licence condition, so it must stay visible.
   (`reperix:area`), so the file can be copied to another laptop and imported there.
 - **My location** on the Maps page comes from the operating system. On macOS, allow
   the app (Electron, in development) in System Settings → Privacy & Security →
-  Location Services: Electron doesn't ask. A packaged build also needs
-  `NSLocationUsageDescription` in its Info.plist.
+  Location Services: Electron doesn't ask. A packaged build's reason for
+  asking is in `electron-builder.yml`.
 - **Online**, tiles come from one world file and are cached in `map-cache/` as they
   are looked at. The Maps page can clear them. `WORLD_MAP_URL` in `src/main/maps/worldMap.ts` says where from.
   **Set it to our own copy before release:** until then the app uses Protomaps' own

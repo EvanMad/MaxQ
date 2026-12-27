@@ -138,18 +138,24 @@ export default function RocketSetup({ rocket, onAdd, onDelete }: {
   )
 }
 
-export function NewRocketDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (rocket: Rocket) => void }) {
+export function NewRocketDialog({ onClose, onCreate }: {
+  onClose: () => void
+  /** Returns what went wrong. */
+  onCreate: (rocket: Rocket) => Promise<string | null>
+}) {
+  const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [devices, setDevices] = useState<readonly DeviceConfig[]>([])
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault()
-    onCreate({
+    const problem = await onCreate({
       id: crypto.randomUUID(),
       name: name.trim(),
       devices: devices.map(d => ({ ...d, name: d.name.trim() || driverById(d.driver)!.name })),
     })
-    onClose()
+    if (problem) setError(problem)
+    else onClose()
   }
 
   return (
@@ -176,6 +182,7 @@ export function NewRocketDialog({ onClose, onCreate }: { onClose: () => void; on
           </div>
         ))}
         <AddDevice onAdd={driver => setDevices([...devices, newDevice(driver, devices)])} />
+        {error && <p className="text-xs text-destructive">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className={buttonStyles.outline} onClick={onClose}>Cancel</button>
           <button type="submit" className={buttonStyles.primary} disabled={!name.trim() || devices.length === 0}>Create</button>

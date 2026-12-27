@@ -1,51 +1,34 @@
-import { useSyncExternalStore } from 'react'
-import type { FlightInfo, FlightState } from '@shared/ipc'
+import type { FlightInfo } from '@shared/ipc'
+import { createStore } from '@/lib/createStore'
 
 /** The active flight as main last reported it, and whether the Start flight dialog is open. */
 
-let state: FlightState = { active: null }
-let dialogOpen = false
-const listeners = new Set<() => void>()
+const flight = createStore({ active: null as FlightInfo | null, dialogOpen: false })
 let started = false
-
-function notify(): void {
-  listeners.forEach(l => l())
-}
 
 /** Starts following the flight's state. Safe to call more than once. */
 export function startFlightState(): void {
   if (started || !window.api) return
   started = true
-  const set = (next: FlightState) => {
-    state = next
-    notify()
-  }
-  window.api.flight.onState(set)
-  window.api.flight.getState().then(set)
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  window.api.flight.onState(flight.patch)
+  window.api.flight.getState().then(flight.patch)
 }
 
 /** The flight being recorded, or null. */
 export function useFlight(): FlightInfo | null {
-  return useSyncExternalStore(subscribe, () => state.active)
+  return flight.use(s => s.active)
 }
 
 export function openStartFlightDialog(): void {
-  dialogOpen = true
-  notify()
+  flight.patch({ dialogOpen: true })
 }
 
 export function closeStartFlightDialog(): void {
-  dialogOpen = false
-  notify()
+  flight.patch({ dialogOpen: false })
 }
 
 export function useStartFlightDialogOpen(): boolean {
-  return useSyncExternalStore(subscribe, () => dialogOpen)
+  return flight.use(s => s.dialogOpen)
 }
 
 /** Local date and time of an ISO timestamp, e.g. "19 Jun 2026, 14:48". */

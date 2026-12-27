@@ -166,11 +166,6 @@ export function readRpd(file: string): RpdContents {
   })
 }
 
-/** Reads just the flight details. Throws RpdError if the file isn't a recording. */
-export function readRpdFlight(file: string): FlightMeta {
-  return withReadOnly(file, (db, name) => check(db, name).flight)
-}
-
 /** One recording, open for writing while its flight is recorded. */
 export class RpdWriter {
   private readonly insertStmt: Database.Statement<unknown[]>
