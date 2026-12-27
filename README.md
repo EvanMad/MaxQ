@@ -68,7 +68,6 @@ src/
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together
     rockets/RocketStore.ts        rockets.json: the rockets the user has set up
-    userData.ts        moves the user data folder from its old name
     ownFile.ts         keeps rockets.json and layouts.json safe from crashes and other versions
     devices/DeviceConnections.ts  a flight's radios, each connected and failing on its own
     serial/SerialService.ts       opening, closing and reading one serial port

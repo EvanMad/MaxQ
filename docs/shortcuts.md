@@ -50,7 +50,6 @@ Each can go once nobody has the old files.
 | | Reads |
 |---|---|
 | `rpd/format.ts` | version 1 recordings, of a single Reperix. `data/` has some, so keep this |
-| `userData.ts` | the user data folder, from when it was called `reperix-gs` |
 | `RocketStore`, `devices.json` | devices, from before there were rockets |
 | `dashboard/store.ts`, `OLD_PAGES_KEY` and `OLD_TRACKING_KEY` | views, from when they were kept in `localStorage` |
 | `state/rockets.ts`, `serialPort` and `baudRate` | the one radio's settings, from before there were devices |

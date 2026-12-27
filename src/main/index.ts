@@ -16,14 +16,10 @@ import { handleMapRequests, registerMapScheme } from './maps/protocol'
 import { RocketStore } from './rockets/RocketStore'
 import { RecordingLibrary } from './replay/library'
 import { ReplayService } from './replay/ReplayService'
-import { moveUserData } from './userData'
 
 // The user data folder is named after the package, maxq-groundstation, and holds the user's rockets,
-// views and maps. Pinned first, so the app's name can't move it. It was called reperix-gs; one chosen
-// with --user-data-dir is left alone.
-const userData = app.getPath('userData')
-const appData = app.getPath('appData')
-app.setPath('userData', userData === join(appData, app.getName()) ? moveUserData(join(appData, 'reperix-gs'), userData) : userData)
+// views and maps. Pinned first, so the app's name can't move it.
+app.setPath('userData', app.getPath('userData'))
 app.setName('MaxQ Ground Station')
 
 // Two copies would save over each other's setup, and only one can have a radio. Not in
