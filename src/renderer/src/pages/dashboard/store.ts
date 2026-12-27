@@ -1,6 +1,7 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useMemo } from 'react'
 import { FIRST_ROCKET, type Device, type Rocket } from '@shared/device'
 import type { Driver } from '@shared/drivers'
+import { createStore } from '@/lib/createStore'
 import { firstFit, settle } from './layout'
 import { panelConfig, panelType, type PanelKind } from './panels'
 import {
@@ -29,21 +30,14 @@ function readOldJson(key: string): unknown {
   }
 }
 
-const listeners = new Set<() => void>()
 /** Why layouts.json couldn't be used this run, if it couldn't. */
 let loadProblem: string | null = null
-/** Why the last change couldn't be saved, if it couldn't. */
-let saveProblem: string | null = null
 /** There were no usable pages in layouts.json, so rockets get starter views. */
 let noFile = false
 
 function save(next: readonly Dashboard[]): void {
   void window.api.layouts.save([...next]).then(res => {
-    const problem = res.ok ? null : res.error
-    if (problem !== saveProblem) {
-      saveProblem = problem
-      listeners.forEach(l => l())
-    }
+    store.patch({ saveProblem: res.ok ? null : res.error })
     if (!res.ok) return
     localStorage.removeItem(OLD_PAGES_KEY)
     localStorage.removeItem(OLD_TRACKING_KEY)
@@ -65,45 +59,45 @@ function initialPages(): readonly Dashboard[] {
   return starterPages(FIRST_ROCKET.id, FIRST_ROCKET.devices).map((p, i) => (i === 0 ? { ...p, panels } : p))
 }
 
-let pages: readonly Dashboard[] = initialPages()
+const store = createStore({
+  pages: initialPages(),
+  /** Why the last change couldn't be saved, if it couldn't. */
+  saveProblem: null as string | null,
+})
+
+const allPages = () => store.get().pages
 
 function commit(next: readonly Dashboard[]): void {
-  pages = next
+  store.patch({ pages: next })
   save(next)
-  listeners.forEach(l => l())
 }
 
 function update(id: string, change: (page: Dashboard) => Dashboard): void {
-  commit(pages.map(p => (p.id === id ? change(p) : p)))
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  commit(allPages().map(p => (p.id === id ? change(p) : p)))
 }
 
 export function usePagesSaveProblem(): string | null {
-  return useSyncExternalStore(subscribe, () => saveProblem)
+  return store.use(s => s.saveProblem)
 }
 
 /** A rocket's views, in sidebar order. */
 export function usePages(rocket: string | undefined): readonly Dashboard[] {
-  const all = useSyncExternalStore(subscribe, () => pages)
+  const all = store.use(s => s.pages)
   return useMemo(() => all.filter(p => p.rocket === rocket), [all, rocket])
 }
 
 /** Whether there are views from before there were rockets, and so a rocket to make for them. */
 export function hasPages(): boolean {
-  return pages.length > 0
+  return allPages().length > 0
 }
 
 /** Once the rockets are known: every one has views, unless the user deleted them, and every view a rocket. */
 export function matchPages(rockets: readonly Rocket[]): void {
   if (rockets.length === 0) return
   // Only if rockets.json was lost: removing a rocket removes its views.
-  const kept = pages.map(p => (rockets.some(r => r.id === p.rocket) ? p : { ...p, rocket: rockets[0].id }))
+  const kept = allPages().map(p => (rockets.some(r => r.id === p.rocket) ? p : { ...p, rocket: rockets[0].id }))
   const added = noFile ? rockets.filter(r => !kept.some(p => p.rocket === r.id)).flatMap(r => starterPages(r.id, r.devices)) : []
-  if (noFile || kept.some((p, i) => p !== pages[i])) commit([...kept, ...added])
+  if (noFile || kept.some((p, i) => p !== allPages()[i])) commit([...kept, ...added])
 }
 
 /** Why the saved pages couldn't be loaded this run, e.g. a damaged file that was set aside. */
@@ -114,21 +108,21 @@ export function pagesLoadProblem(): string | null {
 export const dashboards = {
   /** Adds the views a new rocket starts with. */
   addRocket(rocket: Rocket): void {
-    commit([...pages, ...starterPages(rocket.id, rocket.devices)])
+    commit([...allPages(), ...starterPages(rocket.id, rocket.devices)])
   },
   /** Copies a rocket's views to a duplicate of it, whose devices are in the same order. */
   copyRocket(from: Rocket, to: Rocket): void {
     const devices = new Map(from.devices.map((d, i) => [d.id, to.devices[i].id]))
-    commit([...pages, ...copyPages(pages.filter(p => p.rocket === from.id), to.id, devices)])
+    commit([...allPages(), ...copyPages(allPages().filter(p => p.rocket === from.id), to.id, devices)])
   },
   removeRocket(id: string): void {
-    commit(pages.filter(p => p.rocket !== id))
+    commit(allPages().filter(p => p.rocket !== id))
   },
 
   /** Adds an empty view at the end, returning its id. */
   create(rocket: string): string {
     const id = newId()
-    commit([...pages, { id, rocket, name: 'New view', icon: 'dashboard', panels: [] }])
+    commit([...allPages(), { id, rocket, name: 'New view', icon: 'dashboard', panels: [] }])
     return id
   },
   /** Kept as typed, so the field can be cleared while editing; `finishEditing` tidies it. */
@@ -136,22 +130,22 @@ export const dashboards = {
     update(id, p => ({ ...p, name: name.slice(0, PAGE_NAME_MAX) }))
   },
   finishEditing(id: string): void {
-    const page = pages.find(p => p.id === id)
+    const page = allPages().find(p => p.id === id)
     if (page && page.name !== cleanName(page.name)) update(id, p => ({ ...p, name: cleanName(p.name) }))
   },
   setIcon(id: string, icon: PageIcon): void {
     update(id, p => ({ ...p, icon }))
   },
   remove(id: string): void {
-    commit(pages.filter(p => p.id !== id))
+    commit(allPages().filter(p => p.id !== id))
   },
   /** Moves a page to `index` among its rocket's. */
   move(id: string, index: number): void {
-    const page = pages.find(p => p.id === id)
+    const page = allPages().find(p => p.id === id)
     if (!page) return
-    const list = pages.filter(p => p.rocket === page.rocket && p.id !== id)
+    const list = allPages().filter(p => p.rocket === page.rocket && p.id !== id)
     list.splice(Math.max(0, Math.min(index, list.length)), 0, page)
-    commit([...pages.filter(p => p.rocket !== page.rocket), ...list])
+    commit([...allPages().filter(p => p.rocket !== page.rocket), ...list])
   },
 
   /** Exports these views to a file the user picks. `name` suggests its name. */
@@ -161,7 +155,7 @@ export const dashboards = {
   /** Adds the views in an imported file after the rocket's own, with new ids. Returns how many. */
   import(raw: unknown[], rocket: string): number {
     const added = sanitizePages(raw, { freshIds: true, rocket }) ?? []
-    if (added.length > 0) commit([...pages, ...added])
+    if (added.length > 0) commit([...allPages(), ...added])
     return added.length
   },
 

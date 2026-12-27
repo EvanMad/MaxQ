@@ -5,7 +5,7 @@ import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FIRST_DEVICE, type Device } from '@shared/device'
 import type { FlightMeta } from '@shared/ipc'
-import { RPD_APPLICATION_ID, RPD_FORMAT_VERSION, RpdError, RpdWriter, readRpd, readRpdFlight } from './format'
+import { RPD_APPLICATION_ID, RPD_FORMAT_VERSION, RpdError, RpdWriter, readRpd } from './format'
 
 const HEX = '2302000100DCBA060000000000000000000000000000000000007F006100010000A80F000041000041000000'
 const FLIGHT: FlightMeta = { name: 'Test', notes: 'n', startedAt: '2026-06-19T13:22:30.000Z', endedAt: null, location: '', rocket: null, devices: [FIRST_DEVICE] }
@@ -160,7 +160,7 @@ describe('.rpd format', () => {
     let db = new Database(file('new.rpd'))
     db.pragma(`user_version = ${RPD_FORMAT_VERSION + 1}`)
     db.close()
-    expect(() => readRpdFlight(file('new.rpd'))).toThrow(/new.rpd needs a newer version of the app/)
+    expect(() => readRpd(file('new.rpd'))).toThrow(/new.rpd needs a newer version of the app/)
 
     RpdWriter.create(file('bad.rpd'), FLIGHT).close()
     db = new Database(file('bad.rpd'))

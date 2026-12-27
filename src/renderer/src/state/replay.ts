@@ -1,37 +1,25 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReplayState, ReplayTimeline } from '@shared/ipc'
+import { createStore } from '@/lib/createStore'
 
 /** The replay's state as main last reported it. Playback itself runs in the main process. */
 
-const EMPTY: ReplayState = {
+const replay = createStore<ReplayState>({
   status: 'empty', name: null, load: 0, position: 0, total: 0,
   elapsedMs: 0, durationMs: 0, frameTime: null, silenceMs: 0, speed: 1,
-}
-
-let state = EMPTY
-const listeners = new Set<() => void>()
+})
 let started = false
-
-function set(next: ReplayState): void {
-  state = next
-  listeners.forEach(l => l())
-}
 
 /** Starts following the replay's state. Safe to call more than once. */
 export function startReplayState(): void {
   if (started || !window.api) return
   started = true
-  window.api.replay.onState(set)
-  window.api.replay.getState().then(set)
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  window.api.replay.onState(replay.set)
+  window.api.replay.getState().then(replay.set)
 }
 
 export function useReplay(): ReplayState {
-  return useSyncExternalStore(subscribe, () => state)
+  return replay.use(s => s)
 }
 
 /** What the loaded recording holds; null until known. */
