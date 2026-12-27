@@ -278,8 +278,8 @@ export interface GseApi {
 
   /** The rockets the user has set up, kept in rockets.json in the user data folder. */
   rockets: {
-    /** `isNew` until they are first saved. */
-    get(): Promise<{ rockets: readonly Rocket[]; isNew: boolean }>
+    /** `isNew` until they are first saved. `problem`: why rockets.json couldn't be used, if it couldn't. */
+    get(): Promise<{ rockets: readonly Rocket[]; isNew: boolean; problem: string | null }>
     /** Replaces the list. Renaming or retuning a device in the active flight updates the flight too. */
     save(rockets: readonly Rocket[]): Promise<RocketsSaveResult>
   }

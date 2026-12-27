@@ -88,7 +88,7 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
   /** The active flight's rocket as it is set up now. */
   const flying = () => (flights.active ? rocketOf(flights.active, rockets.rockets) : null)
 
-  ipcMain.handle(IPC.rocketsGet, () => ({ rockets: rockets.rockets, isNew: rockets.isNew }))
+  ipcMain.handle(IPC.rocketsGet, () => ({ rockets: rockets.rockets, isNew: rockets.isNew, problem: rockets.problem }))
 
   ipcMain.handle(IPC.rocketsSave, (_e, list: unknown): RocketsSaveResult => {
     const before = flying()
@@ -257,7 +257,7 @@ export function registerIpcHandlers({ rockets, connections, flights, replay, lib
       writeLayoutFile(target.filePath, pages)
       return { ok: true, path: target.filePath }
     } catch (err) {
-      return { ok: false, error: `Couldn't save: ${(err as Error).message}` }
+      return { ok: false, error: (err as Error).message }
     }
   })
 

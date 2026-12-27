@@ -40,6 +40,7 @@ src/
   main/                Electron main process
     index.ts           app lifecycle; wires the services below together
     rockets/RocketStore.ts        rockets.json: the rockets the user has set up
+    ownFile.ts         keeps rockets.json and layouts.json safe from crashes and other versions
     devices/DeviceConnections.ts  a flight's radios, each connected and failing on its own
     serial/SerialService.ts       opening, closing and reading one serial port
     rpd/format.ts      the .rpd recording format: the only code that reads or writes it
@@ -109,7 +110,8 @@ for replays.
 The sidebar lists the rockets. The one open has a second sidebar with its views and its Setup.
 A rocket is set up once: its flight computers, each with a name
 and its own radio. A flight is of one rocket, and its recording keeps the rocket's
-name. They are saved in `rockets.json` in the user data folder. A radio with a USB
+name. They are saved in `rockets.json` in the user data folder. Like `layouts.json`, it is set aside if it is
+damaged, and left alone if a newer version of the app made it. A radio with a USB
 serial number is found again if its port changes.
 
 What was set up before there were rockets becomes the first one, whose id is always
