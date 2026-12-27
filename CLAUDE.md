@@ -1,7 +1,18 @@
 # MaxQ Ground Station
 
 Goal: a universal rocketry ground station that is customisable, functional and better than vendor software.
-Layout, data flow and common changes: @README.md
+
+Read what the task needs, before starting:
+
+| | |
+|---|---|
+| Finding your way around, or a common change | `README.md` |
+| Anything across main and the page | `docs/architecture.md` |
+| **Anything the user sees** | `docs/ui.md` |
+| **Redesigning something, or choosing between approaches** | `docs/decisions.md` |
+| A flight computer | `docs/supported.md`, and `docs/flight-computers.md` to add one |
+| Recordings, or layout files | `docs/rpd-format.md`, `docs/layout-format.md` |
+| Something that looks wrong or unfinished | `docs/shortcuts.md` |
 
 ## `auto:` task → PR
 
@@ -34,6 +45,18 @@ Ask first only if the answer changes what gets built. Otherwise pick the sensibl
 - PR body: 2–4 plain bullets on what the user now gets. No headings, file lists or test plans.
 - Evan is the sole author: no `Co-Authored-By`, no "Generated with", no mention of AI.
 
+## Keeping this up to date
+
+The next agent only knows what is in this repository. In the same PR as the work:
+
+- Evan corrects you, or states a preference: add it to `docs/ui.md`, or here if it isn't about the UI.
+- Evan picks between options, or rejects one: add it to `docs/decisions.md`, with the reason given.
+- You take a shortcut, or put one right: `docs/shortcuts.md`.
+- You learn something about a flight computer: `docs/supported.md`, with the evidence in the driver.
+- A rule can be checked by a test: add it to `src/rules.test.ts`.
+
+Each fact goes in one place. Keep entries short, and remove what is no longer true.
+
 ## GUI changes
 
 Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if it moves. Add a "before" if the difference isn't obvious.
@@ -44,6 +67,7 @@ Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if
 - `data/example_warnings-tour.rpd` covers GPS loss, late and lost signal in 55 s.
 - `data/example_two-computers.rpd` is a simulated Reperix and Fluctus on one rocket, with the Fluctus lost for 20 s.
 - `data/example_telemetrum.rpd` is a real TeleMetrum flight, whose values are spread over several types of packet.
+- `scripts/fake-radio.py` plays a recording into pretend serial ports, to try a live flight with no hardware.
 
 ## Principles
 
@@ -52,3 +76,4 @@ Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if
 - Flight data belongs in panels on layout pages. The top bar is for app state: recording, replay, link.
 - Losing data is the worst bug. Save frames before anything else, and never overwrite a recording.
 - Protocol facts are reverse-engineered: check them against `data/*.rpd`, and note the evidence in a comment.
+- Never add a command that fires anything.

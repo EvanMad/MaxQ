@@ -3,7 +3,7 @@ import { parseSignal } from '../signal'
 import { PAYLOAD_MIN_BYTES } from './packet'
 
 /**
- * Splits a Reperix ground station's stream into packets and status tokens.
+ * Splits a Steady ground station's stream, when receiving a Reperix, into packets and status tokens.
  *
  * The stream looks like:
  *   GstartOk262   RB<hex payload>|Grssi-106/Gsnr-2   RB<hex payload>|Grssi...

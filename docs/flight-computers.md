@@ -37,4 +37,5 @@ fact comes from, and what isn't confirmed.
 1. List it in `DRIVERS` in `drivers/index.ts`.
 2. Add a message to `SAMPLES` and `SIGNAL` in `drivers.test.ts`, which checks every driver the same way.
 3. Add it to the drivers in [rpd-format.md](rpd-format.md).
-4. Replay a recording of it and look at every page. `data/example_*.rpd` has one for each driver.
+4. Describe it in [supported.md](supported.md), with what isn't confirmed.
+5. Replay a recording of it and look at every page. `data/example_*.rpd` has one for each driver.

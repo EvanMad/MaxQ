@@ -9,8 +9,18 @@ src/        the Electron app (layout below)
 resources/  app icon
 scripts/    dev tools for screenshots and PRs, plus deprecated Python tools
 data/       recordings: one .rpd file per flight (plus older logs)
-docs/       file formats, and how to support a new flight computer
+docs/       see below
 ```
+
+| | |
+|---|---|
+| [architecture.md](docs/architecture.md) | how the app fits together |
+| [supported.md](docs/supported.md) | each flight computer: what is known, and what to check |
+| [flight-computers.md](docs/flight-computers.md) | supporting a new one |
+| [ui.md](docs/ui.md) | how it should look and behave |
+| [decisions.md](docs/decisions.md) | what was chosen, and why |
+| [shortcuts.md](docs/shortcuts.md) | shortcuts taken, and limits |
+| [rpd-format.md](docs/rpd-format.md), [layout-format.md](docs/layout-format.md) | file formats |
 
 ## App
 
@@ -46,8 +56,9 @@ src/
     drivers/           one folder per flight computer: everything particular to it
       driver.ts        what the app needs from any flight computer
       channels.ts      values with the same meaning whichever one sends them
-      reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver
-      fluctus/         the same for Silicdyne's Fluctus, through a Steady ground station
+      reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver for Silicdyne's
+                       Reperix, through a Steady ground station
+      fluctus/         the same for Silicdyne's Fluctus, also through a Steady
       telemetrum/      the same for Altus Metrum's TeleMetrum (v2 and newer), through a TeleDongle
       fields.ts        for describing a packet as a table of fields
       lines.ts         splits the stream of a ground station that sends a message a line
@@ -114,7 +125,6 @@ for replays.
 - **New telemetry field:** add an entry to `PACKET_FIELDS` in
   `src/shared/drivers/reperix/packet.ts`. The `Packet` type, the decoder and the
   Debug page follow. To show or plot it, add a channel in `reperix/index.ts` too.
-  Mirror it in `decode_payload()` in `scripts/parser.py` for the export scripts.
 - **New flight computer:** write its driver in a folder under `src/shared/drivers/`
   and list it in `drivers/index.ts`. [docs/flight-computers.md](docs/flight-computers.md) has the steps.
 - **New panel:** add a kind to `PANEL_TYPES` in `pages/dashboard/panels/index.tsx`.
@@ -193,12 +203,14 @@ The colours are in `src/renderer/src/lib/mapStyle.ts`.
 
 - `scripts/gui.mjs` drives the built app for screenshots, GIFs (needs ffmpeg) and
   checks, in a throwaway profile. Usage is at the top of the file.
+- `scripts/fake-radio.py` plays a recording into pretend serial ports, to try a live flight with
+  no hardware. macOS and Linux only.
 - `scripts/pr-media.sh` uploads images for a PR description to the `pr-assets`
   branch, which is never merged.
 
 ## Scripts (deprecated)
 
-The Python files in `scripts/` are one-off tools written early on to turn the first
+The other Python files in `scripts/` are one-off tools written early on to turn the first
 recordings into particular outputs. They read the old `packets.db` layout, not
 `.rpd`, and are kept for reference only. For analysis, use **Export CSV** on the
 Flights page, or read the `.rpd` file directly as the spec shows.
