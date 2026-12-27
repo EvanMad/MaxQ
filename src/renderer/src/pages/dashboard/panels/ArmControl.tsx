@@ -36,14 +36,14 @@ export function ArmControl({ data: { device, driver }, stage }: { data: DeviceDa
   return (
     <>
       <button
-        className={cn(buttonStyles.outline, 'shrink-0 flex-wrap gap-x-1.5 gap-y-0 px-1.5 py-1.5 [@container(max-height:4.5rem)]:max-w-[68%]')}
+        className={cn(buttonStyles.destructive, 'shrink-0 flex-wrap gap-x-1.5 gap-y-0 px-1.5 py-1.5 [@container(max-height:4.5rem)]:max-w-[68%]')}
         disabled={waiting || level !== 'live'}
         onClick={() => {
           setError(null)
           setConfirming(true)
         }}
       >
-        {unanswered && <span className="whitespace-nowrap text-[11px] text-red-500">Not confirmed</span>}
+        {unanswered && <span className="whitespace-nowrap text-[11px]">Not confirmed</span>}
         {waiting ? 'Arming…' : 'Arm'}
       </button>
       <Dialog open={confirming} onClose={close} locked={sending} title={`Arm ${device.name}?`} description={driver.arm.warning}>
