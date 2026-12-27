@@ -56,8 +56,9 @@ src/
     drivers/           one folder per flight computer: everything particular to it
       driver.ts        what the app needs from any flight computer
       channels.ts      values with the same meaning whichever one sends them
-      reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver
-      fluctus/         the same for Silicdyne's Fluctus, through a Steady ground station
+      reperix/         stream splitting, packet layout (PACKET_FIELDS) and driver for Silicdyne's
+                       Reperix, through a Steady ground station
+      fluctus/         the same for Silicdyne's Fluctus, also through a Steady
       telemetrum/      the same for Altus Metrum's TeleMetrum (v2 and newer), through a TeleDongle
       fields.ts        for describing a packet as a table of fields
       lines.ts         splits the stream of a ground station that sends a message a line

@@ -22,6 +22,11 @@ entry when it is no longer true.
 - **Resuming a flight of a rocket that isn't set up here** connects no radios, as the recording doesn't say
   which port each used. *Set the rocket up first.*
 
+## Radios
+
+- **A Reperix's band and channel can't be chosen.** `reperix/index.ts` always sends `start101Reperix`, probably the EU
+  band and channel 1. Two Reperix on one channel may not both be heard. *Confirm with a Steady, then add the settings.*
+
 ## Setup files
 
 - **What this version doesn't know is dropped.** A device or panel of a kind only a newer version has is left

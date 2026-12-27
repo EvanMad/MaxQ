@@ -5,13 +5,13 @@ What the app knows about each one, and what still needs checking. To add another
 
 | | Reperix | Fluctus | TeleMetrum |
 |---|---|---|---|
-| Maker | LURA | Silicdyne | Altus Metrum |
-| Ground station | its own | Steady | TeleDongle |
-| Protocol from | recordings: there is no document | [Silicdyne's document](https://silicdyne.net//resources/docs/fluctus_sgs_interface_protocol_1_7b.pdf), [steady-rs](https://github.com/leedsrocketry/steady-rs) | [Altus Metrum's document](https://altusmetrum.org/AltOS/doc/telemetry.html), the AltOS source |
+| Maker | Silicdyne | Silicdyne | Altus Metrum |
+| Ground station | Steady | Steady | TeleDongle |
+| Protocol from | recordings: no document found | [Silicdyne's document](https://silicdyne.net//resources/docs/fluctus_sgs_interface_protocol_1_7b.pdf), [steady-rs](https://github.com/leedsrocketry/steady-rs) | [Altus Metrum's document](https://altusmetrum.org/AltOS/doc/telemetry.html), the AltOS source |
 | Checked with a real flight | yes | no | yes, 2024 recording |
 | Tried with a real radio | yes | not with this app | not with this app |
 | Versions | | firmware 1.7b | hardware v2 and newer |
-| Radio settings | none | band, channel | frequency, telemetry rate |
+| Radio settings | none: fixed, see below | band, channel | frequency, telemetry rate |
 | Damaged packets | can't be told: no checksum | can't be told: no checksum | refused by its checksum and CRC |
 | Position without a fix | sent, shown as estimated | sent, shown as estimated | not sent |
 | Height | sea level and ground | not documented which | sea level (by pressure) and ground |
@@ -28,6 +28,8 @@ A packet is late after 5 s and the signal lost after 15 s for all three.
 
 **To check**
 
+- The start command looks like the Fluctus's, `start<band><channel>…`, which would make it always the EU band and
+  channel 1. If so, the band and channel should be settings, as the Fluctus's are.
 - `gpsState`: only 1 (no fix) and 3 (fix) have been seen. 2 and up is taken as a fix if there are satellites.
 - `config`, `sysstate` and `blackbox` are shown on the Debug page as numbers. Their meanings aren't known.
 
