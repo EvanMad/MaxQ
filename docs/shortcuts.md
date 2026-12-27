@@ -51,4 +51,4 @@ Each can go once nobody has the old files.
 | `dashboard/store.ts`, `OLD_PAGES_KEY` and `OLD_TRACKING_KEY` | views, from when they were kept in `localStorage` |
 | `state/rockets.ts`, `serialPort` and `baudRate` | the one radio's settings, from before there were devices |
 | `FIRST_ROCKET` and `FIRST_DEVICE` | what those become. Their ids are always `reperix` |
-| `scripts/*.py` | the old `packets.db`. Nothing in the app uses them |
+| `scripts/*.py`, except `fake-radio.py` | the old `packets.db`. Nothing in the app uses them |

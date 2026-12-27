@@ -17,6 +17,8 @@ docs/       see below
 | [architecture.md](docs/architecture.md) | how the app fits together |
 | [supported.md](docs/supported.md) | each flight computer: what is known, and what to check |
 | [flight-computers.md](docs/flight-computers.md) | supporting a new one |
+| [ui.md](docs/ui.md) | how it should look and behave |
+| [decisions.md](docs/decisions.md) | what was chosen, and why |
 | [shortcuts.md](docs/shortcuts.md) | shortcuts taken, and limits |
 | [rpd-format.md](docs/rpd-format.md), [layout-format.md](docs/layout-format.md) | file formats |
 
@@ -198,12 +200,14 @@ The colours are in `src/renderer/src/lib/mapStyle.ts`.
 
 - `scripts/gui.mjs` drives the built app for screenshots, GIFs (needs ffmpeg) and
   checks, in a throwaway profile. Usage is at the top of the file.
+- `scripts/fake-radio.py` plays a recording into pretend serial ports, to try a live flight with
+  no hardware. macOS and Linux only.
 - `scripts/pr-media.sh` uploads images for a PR description to the `pr-assets`
   branch, which is never merged.
 
 ## Scripts (deprecated)
 
-The Python files in `scripts/` are one-off tools written early on to turn the first
+The other Python files in `scripts/` are one-off tools written early on to turn the first
 recordings into particular outputs. They read the old `packets.db` layout, not
 `.rpd`, and are kept for reference only. For analysis, use **Export CSV** on the
 Flights page, or read the `.rpd` file directly as the spec shows.
