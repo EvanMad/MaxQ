@@ -2,7 +2,7 @@ import {
   Activity, Battery, Compass, Crosshair, Gauge, LayoutDashboard, Map, Mountain, Navigation, Radio, Satellite, Signal,
   type LucideIcon,
 } from 'lucide-react'
-import { FIRST_ROCKET, type Device } from '@shared/device'
+import type { Device } from '@shared/device'
 import { driverById } from '@shared/drivers'
 import { fitRect, settle, type Item } from './layout'
 import { isPanelKind, panelConfig, panelType, type PanelKind } from './panels'
@@ -125,7 +125,7 @@ export function cleanName(v: unknown): string {
 export interface SanitizeOptions {
   /** Give every page and panel a new id, as when importing, so nothing clashes with pages already here. */
   freshIds?: boolean
-  /** The rocket to give every page; otherwise its own, or the first one for pages from before there were rockets. */
+  /** The rocket to give every page; otherwise its own. */
   rocket?: string
 }
 
@@ -154,7 +154,7 @@ export function sanitizePages(raw: unknown, options: SanitizeOptions = {}): Dash
     if (!isObject(p)) return []
     const id = !options.freshIds && typeof p.id === 'string' && p.id && !seen.has(p.id) ? p.id : newId()
     seen.add(id)
-    const rocket = options.rocket ?? (typeof p.rocket === 'string' && p.rocket ? p.rocket : FIRST_ROCKET.id)
+    const rocket = options.rocket ?? (typeof p.rocket === 'string' && p.rocket ? p.rocket : '')
     return [{
       id,
       rocket,

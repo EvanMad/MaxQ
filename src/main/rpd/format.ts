@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { closeSync, openSync } from 'fs'
 import { basename } from 'path'
-import { FIRST_DEVICE, type Device, type RocketRef } from '@shared/device'
+import type { Device, RocketRef } from '@shared/device'
 import { driverById, type Driver, type StreamEvent, type Telemetry } from '@shared/drivers'
 import type { FlightMeta, FrameRow } from '@shared/ipc'
 
@@ -9,14 +9,11 @@ import type { FlightMeta, FrameRow } from '@shared/ipc'
  * The `.rpd` recording format, version 2: one flight in one SQLite file.
  * docs/rpd-format.md is the specification; this module is the only code that
  * reads or writes the file, and checks what it reads against that spec.
- *
- * Version 1 held one Reperix, and only its payloads. Those files are read as
- * they are, never converted: a version 1 flight that is resumed stays version 1.
  */
 
 /** SQLite `application_id`: the ASCII bytes "RPD " (0x52 0x50 0x44 0x20). Marks a file as a recording. */
 export const RPD_APPLICATION_ID = 0x52504420
-/** SQLite `user_version`: the format version written, and the newest this app reads. */
+/** SQLite `user_version`: the format version, and the only one this app reads. */
 export const RPD_FORMAT_VERSION = 2
 
 const SCHEMA = `
@@ -67,29 +64,18 @@ export interface RpdContents {
 const toText = (raw: Buffer) => raw.toString('latin1')
 const toBytes = (raw: string) => Buffer.from(raw, 'latin1')
 
-interface V1Row {
+interface Row {
   id: number
   ts: string
-  raw_hex: string
-  rssi: number | null
-  snr: number | null
+  device: string
+  raw: Buffer
 }
 
-const WHOLE_BYTES_RE = /^(?:[0-9a-f]{2})+$/i
-
-/** A version 1 row as the message it came from: `RB<hex>|Grssi-60/Gsnr7`. */
-function fromV1({ id, ts, raw_hex, rssi, snr }: V1Row): FrameRow {
-  const signal = `${rssi === null ? '' : `Grssi${rssi}`}/${snr === null ? '' : `Gsnr${snr}`}`
-  const raw = WHOLE_BYTES_RE.test(raw_hex) ? `RB${raw_hex}|${signal}` : raw_hex
-  return { id, ts, device: FIRST_DEVICE.id, raw }
-}
-
-function fromV2({ id, ts, device, raw }: { id: number; ts: string; device: string; raw: Buffer }): FrameRow {
+function toFrame({ id, ts, device, raw }: Row): FrameRow {
   return { id, ts, device, raw: toText(raw) }
 }
 
-const V1_ROWS = 'SELECT id, ts, raw_hex, rssi, snr FROM frames'
-const V2_ROWS = 'SELECT f.id, f.ts, d.uid AS device, f.raw FROM frames f JOIN devices d ON d.id = f.device'
+const ROWS = 'SELECT f.id, f.ts, d.uid AS device, f.raw FROM frames f JOIN devices d ON d.id = f.device'
 
 function readSettings(json: string): Record<string, string> {
   const settings: unknown = JSON.parse(json)
@@ -97,33 +83,30 @@ function readSettings(json: string): Record<string, string> {
 }
 
 /** Checks an open database against the spec and returns its flight. Throws RpdError if it doesn't conform. */
-function check(db: Database.Database, name: string): { version: number; flight: FlightMeta } {
+function check(db: Database.Database, name: string): FlightMeta {
   if (db.pragma('application_id', { simple: true }) !== RPD_APPLICATION_ID) {
     throw new RpdError(`${name} is not a flight recording`)
   }
   const version = db.pragma('user_version', { simple: true }) as number
   if (version > RPD_FORMAT_VERSION) throw new RpdError(`${name} needs a newer version of the app`)
-  if (version < 1) throw new RpdError(`${name} is damaged`)
+  if (version < RPD_FORMAT_VERSION) throw new RpdError(`${name} is too old for this version of the app`)
 
   let flight: Omit<FlightMeta, 'devices' | 'rocket'> | undefined
   let rocket: RocketRef | undefined
   let devices: Device[]
   try {
     flight = db
-      .prepare(`SELECT name, notes, started_at AS startedAt, ended_at AS endedAt, ${version === 1 ? "''" : 'location'} AS location FROM flight WHERE id = 1`)
+      .prepare('SELECT name, notes, started_at AS startedAt, ended_at AS endedAt, location FROM flight WHERE id = 1')
       .get() as typeof flight
-    if (version > 1) rocket = db.prepare('SELECT uid AS id, name FROM rocket WHERE id = 1').get() as typeof rocket
-    devices =
-      version === 1
-        ? [FIRST_DEVICE]
-        : (db.prepare('SELECT uid AS id, name, driver, settings FROM devices ORDER BY devices.id').all() as (Omit<Device, 'settings'> & { settings: string })[])
-            .map(d => ({ ...d, settings: readSettings(d.settings) }))
+    rocket = db.prepare('SELECT uid AS id, name FROM rocket WHERE id = 1').get() as typeof rocket
+    devices = (db.prepare('SELECT uid AS id, name, driver, settings FROM devices ORDER BY devices.id').all() as (Omit<Device, 'settings'> & { settings: string })[])
+      .map(d => ({ ...d, settings: readSettings(d.settings) }))
   } catch {
     throw new RpdError(`${name} is damaged`)
   }
-  if (!flight || devices.length === 0) throw new RpdError(`${name} is damaged`)
+  if (!flight || !rocket || devices.length === 0) throw new RpdError(`${name} is damaged`)
   if (devices.some(d => !driverById(d.driver))) throw new RpdError(`${name} needs a newer version of the app`)
-  return { version, flight: { ...flight, rocket: rocket ?? null, devices } }
+  return { ...flight, rocket, devices }
 }
 
 /** Runs `fn` on a read-only connection, turning SQLite failures into readable errors. */
@@ -151,11 +134,8 @@ function withReadOnly<T>(file: string, fn: (db: Database.Database, name: string)
 /** Reads a whole recording. Throws RpdError if the file isn't one. */
 export function readRpd(file: string): RpdContents {
   return withReadOnly(file, (db, name) => {
-    const { version, flight } = check(db, name)
-    const rows =
-      version === 1
-        ? (db.prepare(`${V1_ROWS} ORDER BY id`).all() as V1Row[]).map(fromV1)
-        : (db.prepare(`${V2_ROWS} ORDER BY f.id`).all() as Parameters<typeof fromV2>[0][]).map(fromV2)
+    const flight = check(db, name)
+    const rows = (db.prepare(`${ROWS} ORDER BY f.id`).all() as Row[]).map(toFrame)
     const drivers = new Map<string, Driver>(flight.devices.map(d => [d.id, driverById(d.driver)!]))
     // Whatever its kind says: a driver may have learnt to read something it couldn't when it was recorded.
     const frames = rows.flatMap(row => {
@@ -173,19 +153,10 @@ export class RpdWriter {
   /** Each device's row in this file. */
   private readonly deviceRows: Map<string, number>
 
-  private constructor(
-    private readonly db: Database.Database,
-    private readonly version: number,
-  ) {
-    this.insertStmt = db.prepare(
-      version === 1
-        ? 'INSERT INTO frames (ts, raw_hex, rssi, snr) VALUES (?, ?, ?, ?)'
-        : 'INSERT INTO frames (device, ts, kind, raw) VALUES (?, ?, ?, ?)',
-    )
-    this.recentStmt = db.prepare(
-      version === 1 ? `${V1_ROWS} ORDER BY id DESC LIMIT ?` : `${V2_ROWS} WHERE f.device = ? AND f.kind = 'packet' ORDER BY f.id DESC LIMIT ?`,
-    )
-    const rows = version === 1 ? [] : (db.prepare('SELECT id, uid FROM devices').all() as { id: number; uid: string }[])
+  private constructor(private readonly db: Database.Database) {
+    this.insertStmt = db.prepare('INSERT INTO frames (device, ts, kind, raw) VALUES (?, ?, ?, ?)')
+    this.recentStmt = db.prepare(`${ROWS} WHERE f.device = ? AND f.kind = 'packet' ORDER BY f.id DESC LIMIT ?`)
+    const rows = db.prepare('SELECT id, uid FROM devices').all() as { id: number; uid: string }[]
     this.deviceRows = new Map(rows.map(r => [r.uid, r.id]))
   }
 
@@ -206,7 +177,7 @@ export class RpdWriter {
           flight.endedAt,
           flight.location,
         )
-        if (flight.rocket) db.prepare('INSERT INTO rocket (id, uid, name) VALUES (1, ?, ?)').run(flight.rocket.id, flight.rocket.name)
+        db.prepare('INSERT INTO rocket (id, uid, name) VALUES (1, ?, ?)').run(flight.rocket.id, flight.rocket.name)
         const addDevice = db.prepare('INSERT INTO devices (uid, name, driver, settings) VALUES (?, ?, ?, ?)')
         for (const d of flight.devices) addDevice.run(d.id, d.name, d.driver, JSON.stringify(d.settings))
       })()
@@ -214,15 +185,15 @@ export class RpdWriter {
       db.close()
       throw err
     }
-    return new RpdWriter(db, RPD_FORMAT_VERSION)
+    return new RpdWriter(db)
   }
 
   /** Re-opens a recording to add to it. Checks it first, so other files are never changed. */
   static resume(file: string): RpdWriter {
-    const { version } = withReadOnly(file, check)
+    withReadOnly(file, check)
     const db = new Database(file, { fileMustExist: true })
     RpdWriter.startRecording(db)
-    return new RpdWriter(db, version)
+    return new RpdWriter(db)
   }
 
   /**
@@ -238,15 +209,11 @@ export class RpdWriter {
   }
 
   flight(): FlightMeta {
-    return check(this.db, 'recording').flight
+    return check(this.db, 'recording')
   }
 
   /** Adds a device to the flight, or updates its name and settings if it is already part of it. */
   putDevice({ id, name, driver, settings }: Device): void {
-    if (this.version === 1) {
-      if (id !== FIRST_DEVICE.id || driver !== FIRST_DEVICE.driver) throw new Error('An older recording can only hold one Reperix')
-      return
-    }
     this.db
       .prepare('INSERT INTO devices (uid, name, driver, settings) VALUES (?, ?, ?, ?) ON CONFLICT (uid) DO UPDATE SET name = excluded.name, settings = excluded.settings')
       .run(id, name, driver, JSON.stringify(settings))
@@ -254,35 +221,24 @@ export class RpdWriter {
     this.deviceRows.set(id, row.id)
   }
 
-  /** Saves a message. Throws if it can't be, except what version 1 has no place for: anything but a packet. */
-  insert(device: string, ts: string, kind: StreamEvent['kind'], raw: string): FrameRow | null {
-    if (this.version === 1) return this.insertV1(device, ts, raw)
+  /** Saves a message. Throws if it can't be. */
+  insert(device: string, ts: string, kind: StreamEvent['kind'], raw: string): FrameRow {
     const row = this.deviceRows.get(device)
     if (row === undefined) throw new Error('this flight has no such device')
     const { lastInsertRowid } = this.insertStmt.run(row, ts, kind, toBytes(raw))
     return { id: Number(lastInsertRowid), ts, device, raw }
   }
 
-  private insertV1(device: string, ts: string, raw: string): FrameRow | null {
-    if (device !== FIRST_DEVICE.id) throw new Error('this flight has no such device')
-    const packet = driverById(FIRST_DEVICE.driver)!.read(raw)
-    if (!packet) return null
-    const { lastInsertRowid } = this.insertStmt.run(ts, packet.payload, packet.values.rssi, packet.values.snr)
-    return { id: Number(lastInsertRowid), ts, device, raw }
-  }
-
   /** The most recent packets, up to `limit` from each device, newest first. */
   recent(limit: number): FrameRow[] {
-    if (this.version === 1) return (this.recentStmt.all(limit) as V1Row[]).map(fromV1)
     return [...this.deviceRows.values()]
-      .flatMap(row => (this.recentStmt.all(row, limit) as Parameters<typeof fromV2>[0][]).map(fromV2))
+      .flatMap(row => (this.recentStmt.all(row, limit) as Row[]).map(toFrame))
       .sort((a, b) => b.id - a.id)
   }
 
   /** How many packets it holds. */
   count(): number {
-    const where = this.version === 1 ? '' : " WHERE kind = 'packet'"
-    return (this.db.prepare(`SELECT COUNT(*) AS n FROM frames${where}`).get() as { n: number }).n
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM frames WHERE kind = 'packet'").get() as { n: number }).n
   }
 
   /**

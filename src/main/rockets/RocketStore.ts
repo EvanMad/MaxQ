@@ -1,6 +1,5 @@
-import { readFileSync } from 'fs'
 import { basename } from 'path'
-import { DEFAULT_BAUD, DEVICE_NAME_MAX, FIRST_ROCKET, ROCKET_NAME_MAX, type DeviceConfig, type Rocket } from '@shared/device'
+import { DEFAULT_BAUD, DEVICE_NAME_MAX, ROCKET_NAME_MAX, type DeviceConfig, type Rocket } from '@shared/device'
 import { driverById, driverSettings } from '@shared/drivers'
 import { FileError, OwnFile, isObject, readText } from '../ownFile'
 
@@ -63,15 +62,14 @@ function readRocketsFile(path: string): Rocket[] {
 export class RocketStore {
   private readonly file: OwnFile<Rocket[]>
   private list: Rocket[]
-  /** Nothing has been saved yet, or it was damaged. */
-  isNew = false
   /** Why the file couldn't be used, if it couldn't. */
-  problem: string | null = null
+  readonly problem: string | null
 
-  /** `devicesPath`: devices.json, which held the devices before there were rockets. */
-  constructor(path: string, private readonly devicesPath: string) {
+  constructor(path: string) {
     this.file = new OwnFile(path, readRocketsFile)
-    this.list = this.load()
+    const { value, error } = this.file.load()
+    this.list = value ?? []
+    this.problem = error ?? null
   }
 
   get rockets(): readonly Rocket[] {
@@ -87,25 +85,5 @@ export class RocketStore {
     }
     this.file.save(`${JSON.stringify({ version: VERSION, rockets: next }, null, 2)}\n`)
     this.list = next
-    this.isNew = false
-  }
-
-  private load(): Rocket[] {
-    const { value, error } = this.file.load()
-    if (value) return value
-    this.problem = error ?? null
-    if (this.file.keptAsFound) return []
-    this.isNew = true
-    return this.fromDevices()
-  }
-
-  private fromDevices(): Rocket[] {
-    try {
-      const data: unknown = JSON.parse(readFileSync(this.devicesPath, 'utf8'))
-      const devices = isObject(data) ? sanitizeDevices(data.devices) : []
-      return devices.length > 0 ? [{ ...FIRST_ROCKET, devices }] : []
-    } catch {
-      return []
-    }
   }
 }

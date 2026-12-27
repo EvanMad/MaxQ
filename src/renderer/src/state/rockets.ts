@@ -1,7 +1,7 @@
-import { FIRST_ROCKET, rocketOf, type Link, type Rocket } from '@shared/device'
+import { rocketOf, type Link, type Rocket } from '@shared/device'
 import { createStore } from '@/lib/createStore'
 import { readSetting, writeSetting } from '@/lib/settings'
-import { hasPages, matchPages } from '@/pages/dashboard/store'
+import { matchPages } from '@/pages/dashboard/store'
 
 /** The rockets the user has set up, which one is selected, and its radios' connections, as main last reported them. */
 
@@ -32,15 +32,9 @@ export async function startRockets(): Promise<void> {
     flight = active?.file ?? null
   })
 
-  const { rockets, isNew, problem } = await window.api.rockets.get()
+  const { rockets, problem } = await window.api.rockets.get()
   store.patch({ rockets, loadProblem: problem })
-  // Before there were rockets, Settings had the one radio's port, and the views were for it.
-  const port = readSetting('serialPort')
-  if (isNew && rockets.length === 0 && (port || hasPages())) {
-    const devices = FIRST_ROCKET.devices.map(d => ({ ...d, port, baud: readSetting('baudRate') }))
-    await saveRockets([{ ...FIRST_ROCKET, devices }])
-  }
-  matchPages(store.get().rockets)
+  matchPages(rockets)
 }
 
 /** Shown at once; if it can't be saved, it goes back and the reason is returned. */

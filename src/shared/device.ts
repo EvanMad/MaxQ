@@ -38,30 +38,15 @@ export interface Rocket extends RocketRef {
   devices: readonly DeviceConfig[]
 }
 
-/** The only device before there could be several. Recordings from then are taken as coming from it. */
-export const FIRST_DEVICE: Device = { id: 'reperix', name: 'Reperix', driver: 'reperix', settings: {} }
-
-/** The rocket that what was set up before there were rockets belongs to. */
-export const FIRST_ROCKET: Rocket = {
-  id: 'reperix',
-  name: 'My rocket',
-  devices: [{ ...FIRST_DEVICE, port: '', usb: null, baud: DEFAULT_BAUD }],
-}
-
 /** What a flight says it is of. */
 export interface FlightSource {
-  /** Null in recordings from before there were rockets. */
-  rocket: RocketRef | null
+  rocket: RocketRef
   devices: readonly Device[]
 }
 
-/**
- * The rocket a flight was of, if it is set up here. A recording from before there
- * were rockets is taken as from the one with its device.
- */
+/** The rocket a flight was of, if it is set up here. */
 export function rocketOf(flight: FlightSource, rockets: readonly Rocket[]): Rocket | null {
-  const { rocket, devices } = flight
-  return rockets.find(r => (rocket ? r.id === rocket.id : devices.every(d => r.devices.some(o => o.id === d.id)))) ?? null
+  return rockets.find(r => r.id === flight.rocket.id) ?? null
 }
 
 /** A device's connection during a flight. */

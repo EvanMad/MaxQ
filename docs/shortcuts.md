@@ -43,15 +43,6 @@ entry when it is no longer true.
 - **`enable-unsafe-swiftshader` is on**, so the map draws on laptops without graphics acceleration. Chromium
   warns against it for untrusted pages. The app only loads its own.
 
-## Kept for older versions
+## Kept from before
 
-Each can go once nobody has the old files.
-
-| | Reads |
-|---|---|
-| `rpd/format.ts` | version 1 recordings, of a single Reperix. `data/` has some, so keep this |
-| `RocketStore`, `devices.json` | devices, from before there were rockets |
-| `dashboard/store.ts`, `OLD_PAGES_KEY` and `OLD_TRACKING_KEY` | views, from when they were kept in `localStorage` |
-| `state/rockets.ts`, `serialPort` and `baudRate` | the one radio's settings, from before there were devices |
-| `FIRST_ROCKET` and `FIRST_DEVICE` | what those become. Their ids are always `reperix` |
-| `scripts/*.py`, except `fake-radio.py` | the old `packets.db`. Nothing in the app uses them |
+`scripts/*.py`, except `fake-radio.py`, read the old `packets.db`. Nothing in the app uses them.

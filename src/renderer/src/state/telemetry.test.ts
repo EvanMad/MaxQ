@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_DEVICE, type Device } from '@shared/device'
+import type { Device } from '@shared/device'
+import { REPERIX } from '@shared/fixtures'
 import { liveFreshness, replayFreshness, worstLevel } from './freshness'
 import { HISTORY_LIMIT, addFrames, withDevices } from './telemetry'
 
@@ -8,7 +9,7 @@ const REPERIX_RAW = `RB${'00'.repeat(40)}|Grssi-60/Gsnr7`
 const FLUCTUS_RAW = 'FB3E00070100BEDD01000000000000006C00AA89109CFF00650000000000000000000E53000000|Grssi-65/Gsnr6'
 const row = (id: number, device: string, ts: string) => ({ id, device, ts, raw: device === 'f1' ? FLUCTUS_RAW : REPERIX_RAW })
 
-const start = withDevices([FIRST_DEVICE, BOOSTER])
+const start = withDevices([REPERIX, BOOSTER])
 const data = addFrames(start, [row(1, 'reperix', '10:00:00.000'), row(2, 'f1', '10:00:00.500'), row(3, 'reperix', '10:00:20.000')], 1000)
 
 describe('telemetry', () => {
@@ -30,7 +31,7 @@ describe('telemetry', () => {
   })
 
   it('keeps frames when a device is renamed or another joins', () => {
-    const next = withDevices([{ ...FIRST_DEVICE, name: 'Nose' }, BOOSTER, { ...BOOSTER, id: 'f2' }], data)
+    const next = withDevices([{ ...REPERIX, name: 'Nose' }, BOOSTER, { ...BOOSTER, id: 'f2' }], data)
     expect(next.map(d => [d.device.name, d.frames.length])).toEqual([['Nose', 2], ['Booster', 1], ['Booster', 0]])
   })
 })

@@ -33,7 +33,7 @@ imports the same format, and a view's right-click menu exports it alone.
 | `version` | Format version, an integer. This document describes 1. A file with a higher version is refused, with "needs a newer version of the app". |
 | `pages` | In order. |
 | `page.id` | Any unique string. Imported pages always get new ids. |
-| `page.rocket` | The id of its rocket, from `rockets.json`. Left out before there were rockets, which means the first, `reperix`. Imported pages go to the rocket they are imported in. |
+| `page.rocket` | The id of its rocket, from `rockets.json`. Imported pages go to the rocket they are imported in. |
 | `page.name` | Up to 24 characters. Blank becomes "Untitled". |
 | `page.icon` | A key of `PAGE_ICONS` (`src/renderer/src/pages/dashboard/pageData.ts`), e.g. `radio`, `map`, `gauge`. Unknown icons become `dashboard`. |
 | `panel.kind` | A key of `PANEL_TYPES` (`src/renderer/src/pages/dashboard/panels/index.tsx`), e.g. `altitude`, `chart`, `map`. |
@@ -74,10 +74,3 @@ file from a newer version of the app, or one that can't be opened, is left as it
 is and the app doesn't save over it that run.
 
 Files over 5 MB are refused.
-
-## Earlier versions
-
-Before `layouts.json`, pages were kept in the renderer's localStorage under
-`dashboards`, and before that a single Tracking layout under `tracking-layout`.
-On the first run without `layouts.json` the app moves those into it and removes
-them.

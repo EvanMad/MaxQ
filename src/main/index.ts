@@ -166,7 +166,7 @@ app.whenReady().then(() => {
   void maps.cleanUp()
   const viewedTiles = join(app.getPath('userData'), 'map-cache')
   registerIpcHandlers({
-    rockets: new RocketStore(join(app.getPath('userData'), 'rockets.json'), join(app.getPath('userData'), 'devices.json')),
+    rockets: new RocketStore(join(app.getPath('userData'), 'rockets.json')),
     connections: radios,
     flights: flightService,
     replay,
@@ -175,8 +175,7 @@ app.whenReady().then(() => {
     layouts: new LayoutStore(join(app.getPath('userData'), 'layouts.json')),
     maps,
     downloads: new MapDownloads(maps, sendMapDownload),
-    // Versions before Protomaps kept theirs in tile-cache, which nothing reads now.
-    viewedMapDirs: [viewedTiles, join(app.getPath('userData'), 'tile-cache')],
+    viewedMapDir: viewedTiles,
     telemetry: send,
     window: () => mainWindow,
   })

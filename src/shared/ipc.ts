@@ -90,8 +90,7 @@ export interface FlightMeta {
   endedAt: string | null
   /** Where it was launched; empty if not given. */
   location: string
-  /** Null in recordings from before the app had rockets. */
-  rocket: RocketRef | null
+  rocket: RocketRef
   /** The flight computers it records. */
   devices: readonly Device[]
 }
@@ -278,8 +277,8 @@ export interface GseApi {
 
   /** The rockets the user has set up, kept in rockets.json in the user data folder. */
   rockets: {
-    /** `isNew` until they are first saved. `problem`: why rockets.json couldn't be used, if it couldn't. */
-    get(): Promise<{ rockets: readonly Rocket[]; isNew: boolean; problem: string | null }>
+    /** `problem`: why rockets.json couldn't be used, if it couldn't. */
+    get(): Promise<{ rockets: readonly Rocket[]; problem: string | null }>
     /** Replaces the list. Renaming or retuning a device in the active flight updates the flight too. */
     save(rockets: readonly Rocket[]): Promise<RocketsSaveResult>
   }
