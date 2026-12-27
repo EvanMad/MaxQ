@@ -77,4 +77,3 @@ Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if
 - Losing data is the worst bug. Save frames before anything else, and never overwrite a recording.
 - Protocol facts are reverse-engineered: check them against `data/*.rpd`, and note the evidence in a comment.
 - Never add a command that fires anything.
-- Evan is the only user so far. When a setup file or folder changes, don't write code to bring the old one across: change Evan's own, and assume everyone else starts fresh. Recordings are different: old ones must always open.
