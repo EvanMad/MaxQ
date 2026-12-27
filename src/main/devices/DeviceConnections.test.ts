@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeviceConfig, Link } from '@shared/device'
 
 class FakePort extends EventEmitter {
@@ -8,6 +8,8 @@ class FakePort extends EventEmitter {
   static found: { path: string; vendorId?: string; productId?: string; serialNumber?: string }[] = []
   static list = async () => FakePort.found
   isOpen = false
+  sent: string[] = []
+  failWriting = false
   constructor(private readonly o: { path: string }) {
     super()
   }
@@ -17,7 +19,10 @@ class FakePort extends EventEmitter {
     FakePort.open.set(this.o.path, this)
     done(null)
   }
-  write() {}
+  write(text: string, done?: (err?: Error) => void) {
+    if (!this.failWriting) this.sent.push(text)
+    done?.(this.failWriting ? new Error('write failed') : undefined)
+  }
   close(done?: () => void) {
     this.isOpen = false
     FakePort.open.delete(this.o.path)
@@ -74,6 +79,65 @@ describe('DeviceConnections', () => {
     expect([link('one')?.error, link('three')?.status]).toEqual(['Unplugged', 'connected'])
     await radios.connect(device('one', '/a'))
     expect(link('one')).toMatchObject({ status: 'connected', error: null })
+  })
+
+  describe('arming', () => {
+    const ARMED = FLUCTUS.replace('BEDD010000', 'BEDD010001')
+    const receive = (raw: string) => FakePort.open.get('/a')!.emit('data', Buffer.from(`${raw}\n`))
+    const commands = () => FakePort.open.get('/a')!.sent.filter(c => c === 'startf\n')
+
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('sends the command once, and takes only a packet as proof that it armed', async () => {
+      await radios.connect(device('one', '/a', 'fluctus'))
+      receive(FLUCTUS)
+      expect(await radios.arm('one')).toEqual({ ok: true })
+      expect(commands()).toHaveLength(1)
+      receive(FLUCTUS) // still idle
+      expect(link('one')?.armSentAt).toBe(Date.now())
+      receive(ARMED)
+      expect(link('one')?.armSentAt).toBeNull()
+      expect(commands()).toHaveLength(1)
+    })
+
+    it('sends nothing unless it has just said that it is idle', async () => {
+      const refused = { ok: false, error: 'Not ready to arm' }
+      expect(await radios.arm('one')).toEqual({ ok: false, error: 'Not connected' })
+      await radios.connect(device('one', '/a', 'fluctus'))
+      expect(await radios.arm('one')).toEqual(refused) // nothing received
+      receive(ARMED)
+      expect(await radios.arm('one')).toEqual(refused)
+      receive(FLUCTUS)
+      vi.advanceTimersByTime(5_000)
+      expect(await radios.arm('one')).toEqual(refused) // too long ago
+      expect(commands()).toEqual([])
+    })
+
+    it('never arms by itself, when connecting or connecting again', async () => {
+      await radios.connect(device('one', '/a', 'fluctus'))
+      receive(FLUCTUS)
+      await radios.arm('one')
+      await radios.connect(device('one', '/a', 'fluctus'))
+      receive(FLUCTUS)
+      vi.advanceTimersByTime(60_000)
+      expect(commands()).toEqual([])
+      expect(link('one')?.armSentAt).toBeNull()
+    })
+
+    it("doesn't wait for an answer to a command that wasn't sent", async () => {
+      await radios.connect(device('one', '/a', 'fluctus'))
+      receive(FLUCTUS)
+      FakePort.open.get('/a')!.failWriting = true
+      expect(await radios.arm('one')).toEqual({ ok: false, error: 'write failed' })
+      expect(link('one')?.armSentAt).toBeNull()
+    })
+
+    it("refuses a flight computer that can't be armed", async () => {
+      await radios.connect(device('one', '/a'))
+      receive(REPERIX)
+      expect(await radios.arm('one')).toEqual({ ok: false, error: 'Not ready to arm' })
+    })
   })
 
   it('never opens one port for two devices', async () => {

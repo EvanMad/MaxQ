@@ -75,10 +75,11 @@ function trackingLayout(devices: readonly Device[]): Placed[] {
     ]
   }
   const rows = devices.length * 6
+  const extras = (d: Device) => own(d, ['roll', 'angle', ...(driverById(d.driver)?.arm ? ['stage' as const] : []), 'pyros'])
   return [
     { kind: 'map', x: 8, y: 0, w: 4, h: Math.max(rows, 6) },
     ...devices.flatMap((d, i) => own(d, ['altitude', 'speed']).map((p, n) => ({ ...p, x: n * 4, y: i * 6, w: 4, h: 6 }))),
-    ...devices.flatMap(d => own(d, ['roll', 'angle', 'pyros'])).map((p, i) => ({ ...p, x: (i % 4) * 3, y: rows + Math.floor(i / 4) * 6, w: 3, h: 6 })),
+    ...devices.flatMap(extras).map((p, i) => ({ ...p, x: (i % 4) * 3, y: rows + Math.floor(i / 4) * 6, w: 3, h: 6 })),
   ]
 }
 

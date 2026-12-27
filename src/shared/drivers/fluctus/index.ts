@@ -5,8 +5,7 @@ import { LineSplitter, parsePacket } from './framing'
 import { PYRO_STATES, decodePayload, details, flightStage, isFlying, type Packet } from './packet'
 
 /**
- * Silicdyne's Fluctus, through its Steady ground station. Receive only: the
- * station can also arm the flight computer (`startf`), which the app never sends.
+ * Silicdyne's Fluctus, through its Steady ground station.
  */
 
 /**
@@ -98,6 +97,14 @@ export const fluctus: Driver = {
     },
   ],
   startCommand: ({ band, channel }) => `start${band}${channel}Fluctus\n`,
+  // From section 2.2 of the protocol document, and steady-rs: there is no reply, but the
+  // status in the next packet goes from Idle to Armed. The manual (1.7b, section 3.6) says
+  // its rules, which fire the pyros, run from then on. Neither gives a command to disarm it.
+  arm: {
+    command: 'startf\n',
+    from: 'Idle',
+    warning: 'Its outputs can fire as soon as it is armed, and it can’t be disarmed from here.',
+  },
   createSplitter: () => new LineSplitter(),
   read,
   details: ({ fields }) => details(fields as unknown as Packet),

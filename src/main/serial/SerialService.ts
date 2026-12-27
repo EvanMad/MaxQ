@@ -85,6 +85,14 @@ export class SerialService {
     return { ok: true }
   }
 
+  /** Sends the radio a command. That it was sent doesn't mean the flight computer heard it. */
+  async send(command: string): Promise<ConnectResult> {
+    const sp = this.port
+    if (!sp?.isOpen) return { ok: false, error: 'Not connected' }
+    const err = await new Promise<Error | null | undefined>(resolve => sp.write(command, resolve))
+    return err ? { ok: false, error: err.message } : { ok: true }
+  }
+
   /** Closes the port, if one is open, and waits until it has closed. */
   async disconnect(): Promise<void> {
     clearTimeout(this.startTimer)

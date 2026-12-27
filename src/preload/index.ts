@@ -18,6 +18,7 @@ const api: GseApi = {
   devices: {
     connect: id => ipcRenderer.invoke(IPC.connect, id),
     disconnect: id => ipcRenderer.invoke(IPC.disconnect, id),
+    arm: id => ipcRenderer.invoke(IPC.arm, id),
     getLinks: () => ipcRenderer.invoke(IPC.linksGet),
     onLinks: callback => subscribe<Link[]>(IPC.links, callback),
   },

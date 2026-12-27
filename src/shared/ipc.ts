@@ -14,6 +14,7 @@ export const IPC = {
   rocketsSave: 'rockets:save',
   connect:     'devices:connect',
   disconnect:  'devices:disconnect',
+  arm:         'devices:arm',
   linksGet:    'devices:get-links',
   links:       'devices:links',
 
@@ -288,6 +289,8 @@ export interface GseApi {
     /** Connects one, adding it to the active flight if it isn't part of it. How it goes is in its link. */
     connect(id: string): Promise<ConnectResult>
     disconnect(id: string): Promise<void>
+    /** Tells one to arm. `ok` means it was sent: only its packets say whether it armed. */
+    arm(id: string): Promise<ConnectResult>
     getLinks(): Promise<Link[]>
     onLinks(callback: (links: Link[]) => void): () => void
   }
