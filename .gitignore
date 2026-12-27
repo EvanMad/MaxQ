@@ -12,7 +12,6 @@ wheels/
 # Electron / Node
 node_modules/
 out/
-package-lock.json
 *.tsbuildinfo
 
 # SQLite write-ahead log files (the app opens packets.db in WAL mode)
