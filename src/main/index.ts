@@ -1,4 +1,4 @@
-import { app, dialog, powerSaveBlocker, shell, BrowserWindow } from 'electron'
+import { app, dialog, powerSaveBlocker, session, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { IPC, type FlightState, type MapDownload, type ReplayState, type TelemetryEvent } from '@shared/ipc'
@@ -8,6 +8,7 @@ import { FlightService, UnsavedError } from './flight/FlightService'
 import { KeepAwake } from './flight/keepAwake'
 import { registerIpcHandlers } from './ipc'
 import { LayoutStore } from './layouts/layoutFile'
+import { limitPermissions, stayInApp } from './lockdown'
 import { MapDownloads } from './maps/MapDownloads'
 import { MapLibrary } from './maps/MapLibrary'
 import { OnlineMap } from './maps/onlineMap'
@@ -121,10 +122,7 @@ function createWindow(): void {
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
   })
-  win.webContents.setWindowOpenHandler(details => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
+  stayInApp(win.webContents)
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     win.webContents.openDevTools()
@@ -182,6 +180,7 @@ app.whenReady().then(() => {
     telemetry: send,
     window: () => mainWindow,
   })
+  limitPermissions(session.defaultSession)
   handleMapRequests(maps, new OnlineMap(viewedTiles))
   createWindow()
 
