@@ -17,7 +17,7 @@ import { RocketStore } from './rockets/RocketStore'
 import { RecordingLibrary } from './replay/library'
 import { ReplayService } from './replay/ReplayService'
 
-// The user data folder is named after the package, reperix-gs, and holds the user's rockets,
+// The user data folder is named after the package, maxq-groundstation, and holds the user's rockets,
 // views and maps. Pinned first, so the app's name can't move it.
 app.setPath('userData', app.getPath('userData'))
 app.setName('MaxQ Ground Station')

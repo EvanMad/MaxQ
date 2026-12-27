@@ -8,8 +8,6 @@ entry when it is no longer true.
 - **The online map uses someone else's server.** `WORLD_MAP_URL` in `src/main/maps/worldMap.ts` isn't set,
   so the app uses Protomaps' daily builds, which are for development only and deleted after about a week.
   *Host our own copy and set it.*
-- **The user data folder is called `reperix-gs`**, after the package. Renaming either loses everyone's
-  setup unless the old folder is moved. *Decide on a name before others install it.*
 - **Fluctus and TeleMetrum have never been tried with a real radio** through this app:
   [what to check](supported.md).
 

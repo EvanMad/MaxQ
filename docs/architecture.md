@@ -43,7 +43,7 @@ Main owns the files, and checks rockets before saving them.
 
 ## Where things are kept
 
-In the user data folder, which on macOS is `~/Library/Application Support/reperix-gs/`:
+In the user data folder, which on macOS is `~/Library/Application Support/maxq-groundstation/`:
 
 | | |
 |---|---|
