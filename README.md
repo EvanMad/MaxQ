@@ -2,10 +2,10 @@
 
 MaxQ aims to be the rocketry ground station software of my dreams. Universal to all major flight computers and customisable for any team's needs! Plug your ground stations into one computer and display live telemetry data for all your flight computers. 
 
-**Context:** During my time at [LURA](https://leedsrocketry.co.uk/) I was responsible for manning the avionics ground station. This often meant opening multiple windows of AltOS, Fluctus Control Software, or (god forbid) the Reperix app that only works on some android phones. To get around this I gradually reverse engineered the protocols to communicate with each flight computer's ground stations and built up tools to simplify our setup. Now that I've graduated, I've been building this out into a proper application with the intent of eventually distributing it.
+During my time at [LURA](https://leedsrocketry.co.uk/) I was responsible for manning the avionics ground station. This often meant opening multiple windows of AltOS, Fluctus Control Software, or (god forbid) the Reperix app that only works on some android phones. To get around this I gradually reverse engineered the protocols to communicate with each flight computer's ground stations and built up tools to simplify our setup. Now that I've graduated, I've been building this out into a proper application with the intent of eventually distributing it.
 
 **Features:** 
-- Shows live telemetry from Fluctus, TeleMetrum and Reperix on one computer
+- Shows live telemetry from **Fluctus, TeleMetrum and Reperix** on one computer
 - Build custom views to get exactly the information you want on screen.
 - Send commands such as arming a Fluctus.
 - Runs on Mac, Linux, Windows
@@ -25,8 +25,11 @@ MaxQ aims to be the rocketry ground station software of my dreams. Universal to 
 - I am looking for beta testers want to try this with on actual flights soon!
 - Aiming to publish this in the next few weeks
 
+## Demo
+https://github.com/user-attachments/assets/2f6121db-f430-46c9-a52c-7b49b08d2d7c
 
 ## Documentation
+Documentation for you (and your agents) to understand and extend the MaxQ Ground Station.
 | | |
 |---|---|
 | [architecture.md](docs/architecture.md) | Project software architecture |
@@ -37,7 +40,7 @@ MaxQ aims to be the rocketry ground station software of my dreams. Universal to 
 | [shortcuts.md](docs/shortcuts.md) | Known shortcuts and limits |
 | [rpd-format.md](docs/rpd-format.md), [layout-format.md](docs/layout-format.md) | Flight data file format(s) |
 
-## App
+## Tooling
 
 ```bash
 npm ci             # exactly the versions in package-lock.json; npm install to change one
@@ -47,8 +50,6 @@ npm test           # unit tests, run under Electron's Node (for better-sqlite3)
 npm run build
 npm run package    # the installable app, in dist/, for the system this is run on
 ```
-
-## Dev tools
 
 - `scripts/gui.mjs` drives the built app for screenshots, GIFs (needs ffmpeg) and
   checks, in a throwaway profile. Designed for use by agents.
