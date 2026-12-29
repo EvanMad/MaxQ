@@ -30,7 +30,9 @@ fact comes from, and what isn't confirmed.
   panels show the last one sent. `stage` and `gpsState` work the same way.
 - **Refuse damaged packets.** If there is a checksum or CRC, check it. What is refused is still recorded, as `unread`.
 - **A position is `gps` only if it was measured.** With no fix, it is `estimated` or null.
-- **Receive only.** Never send a command that could arm or fire anything.
+- **Send only the start command, and `arm` if the maker documents one.** `arm` is sent when the user
+  confirms it, never by the app itself. Give the stage it can be armed from: the app shows it as armed
+  only once its packets do. Never add a command that fires anything.
 
 ## Finishing
 

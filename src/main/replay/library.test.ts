@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FIRST_DEVICE } from '@shared/device'
+import { REPERIX, ROCKET } from '@shared/fixtures'
 import { reperix } from '@shared/drivers/reperix'
 import { RpdWriter, type RecordedFrame } from '../rpd/format'
 import { RecordingLibrary, isRecordingName, summarize } from './library'
@@ -25,7 +25,7 @@ function frames(...rows: [ts: string, altitude: number, gpsLatMicro?: number][])
 
 /** Writes a finished `.rpd` recording holding `rows`. */
 function recording(path: string, name: string, rows: RecordedFrame[], startedAt = '2026-06-19T10:00:00.000Z'): void {
-  const w = RpdWriter.create(path, { name, notes: '', startedAt, endedAt: null, location: '', rocket: null, devices: [FIRST_DEVICE] })
+  const w = RpdWriter.create(path, { name, notes: '', startedAt, endedAt: null, location: '', rocket: ROCKET, devices: [REPERIX] })
   for (const r of rows) w.insert(r.device, r.ts, 'packet', r.raw)
   w.finish(startedAt)
 }
@@ -33,7 +33,7 @@ function recording(path: string, name: string, rows: RecordedFrame[], startedAt 
 describe('summarize', () => {
   it('reports length, time span, peak altitude and GPS coverage', () => {
     const f = frames(['13:48:00.000', 120], ['13:48:01.000', 12224, 58_676_600], ['13:48:02.500', 2015, 58_676_700])
-    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE])).toEqual({
+    expect(summarize(f, playbackOffsets(f), [REPERIX])).toEqual({
       frames: 3,
       durationMs: 2500,
       firstTime: '13:48:00.000',
@@ -53,19 +53,19 @@ describe('summarize', () => {
       [`10:${String(gapMinutes).padStart(2, '0')}:02.000`, 0], // long silence
       ['09:00:00.000', 0], // another day
     )
-    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE]).sessions).toBe(3)
+    expect(summarize(f, playbackOffsets(f), [REPERIX]).sessions).toBe(3)
   })
 
   it('handles negative altitudes and no frames', () => {
     const f = frames(['10:00:00.000', -12], ['10:00:01.000', -3])
-    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE]).peakAltitude).toBe(-3)
-    expect(summarize([], [], [FIRST_DEVICE])).toMatchObject({ frames: 0, sessions: 0, peakAltitude: null, firstTime: null })
+    expect(summarize(f, playbackOffsets(f), [REPERIX]).peakAltitude).toBe(-3)
+    expect(summarize([], [], [REPERIX])).toMatchObject({ frames: 0, sessions: 0, peakAltitude: null, firstTime: null })
   })
 
   it('names the device that reported the peak, if there were several', () => {
-    const booster = { ...FIRST_DEVICE, id: 'b', name: 'Booster' }
+    const booster = { ...REPERIX, id: 'b', name: 'Booster' }
     const f = frames(['10:00:00.000', 100, 0], ['10:00:01.000', 250, 0], ['10:00:02.000', 90, 0]).map((r, i) => (i === 1 ? { ...r, device: 'b' } : r))
-    expect(summarize(f, playbackOffsets(f), [FIRST_DEVICE, booster])).toMatchObject({ peakAltitude: 250, peakDevice: 'Booster' })
+    expect(summarize(f, playbackOffsets(f), [REPERIX, booster])).toMatchObject({ peakAltitude: 250, peakDevice: 'Booster' })
   })
 })
 

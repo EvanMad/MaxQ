@@ -14,6 +14,7 @@ export const IPC = {
   rocketsSave: 'rockets:save',
   connect:     'devices:connect',
   disconnect:  'devices:disconnect',
+  arm:         'devices:arm',
   linksGet:    'devices:get-links',
   links:       'devices:links',
 
@@ -90,8 +91,7 @@ export interface FlightMeta {
   endedAt: string | null
   /** Where it was launched; empty if not given. */
   location: string
-  /** Null in recordings from before the app had rockets. */
-  rocket: RocketRef | null
+  rocket: RocketRef
   /** The flight computers it records. */
   devices: readonly Device[]
 }
@@ -278,8 +278,8 @@ export interface GseApi {
 
   /** The rockets the user has set up, kept in rockets.json in the user data folder. */
   rockets: {
-    /** `isNew` until they are first saved. `problem`: why rockets.json couldn't be used, if it couldn't. */
-    get(): Promise<{ rockets: readonly Rocket[]; isNew: boolean; problem: string | null }>
+    /** `problem`: why rockets.json couldn't be used, if it couldn't. */
+    get(): Promise<{ rockets: readonly Rocket[]; problem: string | null }>
     /** Replaces the list. Renaming or retuning a device in the active flight updates the flight too. */
     save(rockets: readonly Rocket[]): Promise<RocketsSaveResult>
   }
@@ -289,6 +289,8 @@ export interface GseApi {
     /** Connects one, adding it to the active flight if it isn't part of it. How it goes is in its link. */
     connect(id: string): Promise<ConnectResult>
     disconnect(id: string): Promise<void>
+    /** Tells one to arm. `ok` means it was sent: only its packets say whether it armed. */
+    arm(id: string): Promise<ConnectResult>
     getLinks(): Promise<Link[]>
     onLinks(callback: (links: Link[]) => void): () => void
   }

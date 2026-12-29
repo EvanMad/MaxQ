@@ -1,5 +1,6 @@
 import type { DeviceConfig, Link, PortInfo } from '@shared/device'
-import { DRIVERS, driverById, type StreamEvent } from '@shared/drivers'
+import { DRIVERS, driverById, type Driver, type StreamEvent } from '@shared/drivers'
+import type { ConnectResult } from '@shared/ipc'
 import { SerialService } from '../serial/SerialService'
 
 /** Where a device's radio is plugged in now. Throws, in words for the user, if it can't be used. */
@@ -27,9 +28,18 @@ export interface ConnectionsOptions {
   onChange(links: Link[]): void
 }
 
+interface Entry {
+  link: Link
+  driver: Driver
+  service: SerialService
+  path: string | null
+  /** When it last said it could be armed (ms); null if its newest packet says otherwise. */
+  armableAt: number | null
+}
+
 /** The radios of a flight's devices. Each connects, fails and is unplugged on its own. */
 export class DeviceConnections {
-  private readonly links = new Map<string, { link: Link; service: SerialService; path: string | null }>()
+  private readonly links = new Map<string, Entry>()
 
   constructor(private readonly opts: ConnectionsOptions) {}
 
@@ -45,7 +55,13 @@ export class DeviceConnections {
 
     // Registered before anything async, so disconnecting from here on is noticed.
     const service = this.createService(device)
-    this.links.set(id, { link: { device: id, status: 'connecting', reply: null, error: null }, service, path: null })
+    this.links.set(id, {
+      link: { device: id, status: 'connecting', reply: null, error: null, armSentAt: null },
+      driver: driverById(device.driver)!,
+      service,
+      path: null,
+      armableAt: null,
+    })
     this.changed()
     try {
       await before?.disconnect()
@@ -61,6 +77,18 @@ export class DeviceConnections {
     } catch (err) {
       this.lose(id, service, (err as Error).message)
     }
+  }
+
+  /** Tells one to arm, if it has just said that it can be. Its link shows whether it has answered. */
+  async arm(id: string): Promise<ConnectResult> {
+    const entry = this.links.get(id)
+    if (entry?.link.status !== 'connected') return { ok: false, error: 'Not connected' }
+    const { driver, service, armableAt } = entry
+    if (!driver.arm || armableAt === null || Date.now() - armableAt >= driver.link.lateMs) return { ok: false, error: 'Not ready to arm' }
+    this.update(id, service, { armSentAt: Date.now() }) // before sending, so the answer can't come first
+    const result = await service.send(driver.arm.command)
+    if (!result.ok) this.update(id, service, { armSentAt: null })
+    return result
   }
 
   /** Saves what is left of the stream before anything async, so it is safe while quitting. */
@@ -86,6 +114,7 @@ export class DeviceConnections {
         } catch (err) {
           this.update(id, service, { error: `Could not save: ${(err as Error).message}` })
         }
+        if (event.kind === 'packet') this.noteStage(id, service, event.raw)
         if (event.kind === 'status') this.update(id, service, { reply: event.token })
         if (event.kind === 'unread') {
           const other = DRIVERS.find(d => d !== own && d.read(event.raw))
@@ -96,6 +125,17 @@ export class DeviceConnections {
       onUnexpectedClose: () => this.lose(id, service, 'Unplugged'),
     })
     return service
+  }
+
+  /** Follows whether it can be armed, and whether it now has been. */
+  private noteStage(id: string, service: SerialService, raw: string): void {
+    const entry = this.links.get(id)
+    if (entry?.service !== service || !entry.driver.arm) return
+    const stage = entry.driver.read(raw)?.stage ?? null
+    if (stage === null) return
+    const armable = stage === entry.driver.arm.from
+    entry.armableAt = armable ? Date.now() : null
+    if (!armable) this.update(id, service, { armSentAt: null })
   }
 
   private lose(id: string, service: SerialService, error: string): void {

@@ -16,6 +16,8 @@ export interface Driver {
   settings: readonly DriverSetting[]
   /** Sent to the radio after connecting, to begin receiving. Takes a value for every setting (see `driverSettings`). */
   startCommand(settings: Readonly<Record<string, string>>): string
+  /** How to arm it by radio. Left out unless its maker documents a command for it. */
+  arm?: ArmCommand
 
   /** A new splitter for one connection's stream. */
   createSplitter(): StreamSplitter
@@ -29,6 +31,15 @@ export interface Driver {
   details(packet: Telemetry): (readonly [label: string, value: string])[]
   /** The fields to export, in order. */
   csvFields: readonly string[]
+}
+
+export interface ArmCommand {
+  /** Sent to the radio, only when the user confirms it. */
+  command: string
+  /** The `stage` it reports when it can be armed. Leaving it is the only proof that it was. */
+  from: string
+  /** What the user must know before confirming. */
+  warning: string
 }
 
 /** One of the choices a driver offers. Values are strings so they save as plain JSON. */

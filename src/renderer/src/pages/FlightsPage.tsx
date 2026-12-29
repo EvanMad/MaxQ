@@ -91,7 +91,7 @@ function CurrentFlight({ flight }: { flight: FlightInfo }) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold">{flight.name}</p>
             <p className="text-xs text-muted-foreground">
-              {[flight.rocket?.name, flight.location].filter(Boolean).map(t => `${t} · `)}
+              {[flight.rocket.name, flight.location].filter(Boolean).map(t => `${t} · `)}
               {formatDateTime(flight.startedAt)} ·{' '}
               <span className="font-mono tabular-nums">{formatDuration(elapsed)}</span>
             </p>
@@ -248,7 +248,7 @@ function RecordingRow({
   const interrupted = f !== null && f.endedAt === null
 
   const facts = [
-    f?.rocket?.name,
+    f?.rocket.name,
     f?.location,
     ...(s ? [formatLength(s.durationMs), `${s.frames.toLocaleString()} frames`] : [r.error]),
   ].filter(Boolean).join(' · ')

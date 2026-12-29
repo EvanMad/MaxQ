@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FRAME_HISTORY_LIMIT, type FrameRow, type ReplayState } from '@shared/ipc'
-import { FIRST_DEVICE } from '@shared/device'
+import { REPERIX, ROCKET } from '@shared/fixtures'
 import type { Recording } from './recording'
 import { ReplayService } from './ReplayService'
 
@@ -9,7 +9,7 @@ function recording(count: number, gap = 500): Recording {
   const frames: FrameRow[] = Array.from({ length: count }, (_, i) => ({
     id: i + 1, ts: '00:00:00.000', device: 'reperix', raw: '',
   }))
-  return { name: 'test.db', source: { rocket: null, devices: [FIRST_DEVICE] }, frames, offsets: frames.map((_, i) => i * gap), timeline: { durationMs: 0, launch: null, altitude: [] } }
+  return { name: 'test.db', source: { rocket: ROCKET, devices: [REPERIX] }, frames, offsets: frames.map((_, i) => i * gap), timeline: { durationMs: 0, launch: null, altitude: [] } }
 }
 
 function harness() {

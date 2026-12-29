@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import { FIRST_ROCKET, type Device, type Rocket } from '@shared/device'
+import type { Device, Rocket } from '@shared/device'
 import type { Driver } from '@shared/drivers'
 import { createStore } from '@/lib/createStore'
 import { firstFit, settle } from './layout'
 import { panelConfig, panelType, type PanelKind } from './panels'
 import {
-  PAGE_NAME_MAX, cleanName, copyPages, newId, sanitizePages, sanitizePanels, starterPages,
+  PAGE_NAME_MAX, cleanName, copyPages, newId, sanitizePages, starterPages,
   type Dashboard, type PageIcon, type PanelItem,
 } from './pageData'
 
@@ -17,19 +17,6 @@ export type { Dashboard, PageIcon, PanelItem } from './pageData'
  * process (see docs/layout-format.md); every change is saved straight away.
  */
 
-/** Where earlier versions kept pages, in the renderer's localStorage. Moved into layouts.json on first run. */
-const OLD_PAGES_KEY = 'dashboards'
-const OLD_TRACKING_KEY = 'tracking-layout'
-
-function readOldJson(key: string): unknown {
-  try {
-    const stored = localStorage.getItem(key)
-    return stored === null ? undefined : JSON.parse(stored)
-  } catch {
-    return undefined
-  }
-}
-
 /** Why layouts.json couldn't be used this run, if it couldn't. */
 let loadProblem: string | null = null
 /** There were no usable pages in layouts.json, so rockets get starter views. */
@@ -38,9 +25,6 @@ let noFile = false
 function save(next: readonly Dashboard[]): void {
   void window.api.layouts.save([...next]).then(res => {
     store.patch({ saveProblem: res.ok ? null : res.error })
-    if (!res.ok) return
-    localStorage.removeItem(OLD_PAGES_KEY)
-    localStorage.removeItem(OLD_TRACKING_KEY)
   })
 }
 
@@ -52,11 +36,7 @@ function initialPages(): readonly Dashboard[] {
     loadProblem = loaded.error
     console.warn(`Pages: ${loaded.error}`)
   }
-  const old = sanitizePages(readOldJson(OLD_PAGES_KEY))
-  if (old) return old
-  const panels = sanitizePanels(readOldJson(OLD_TRACKING_KEY))
-  if (panels.length === 0) return []
-  return starterPages(FIRST_ROCKET.id, FIRST_ROCKET.devices).map((p, i) => (i === 0 ? { ...p, panels } : p))
+  return []
 }
 
 const store = createStore({
@@ -84,11 +64,6 @@ export function usePagesSaveProblem(): string | null {
 export function usePages(rocket: string | undefined): readonly Dashboard[] {
   const all = store.use(s => s.pages)
   return useMemo(() => all.filter(p => p.rocket === rocket), [all, rocket])
-}
-
-/** Whether there are views from before there were rockets, and so a rocket to make for them. */
-export function hasPages(): boolean {
-  return allPages().length > 0
 }
 
 /** Once the rockets are known: every one has views, unless the user deleted them, and every view a rocket. */

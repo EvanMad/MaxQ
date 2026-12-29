@@ -54,6 +54,10 @@ describe('decodePayload', () => {
     expect(packet({}, [0xe8, 0x03])).toMatchObject({ userIn1: null, userIn2: null })
   })
 
+  it('is armed from a stage that it reports', () => {
+    expect(fluctus.arm).toMatchObject({ command: 'startf\n', from: flightStage(0) })
+  })
+
   it('names the documented stages, and no others', () => {
     expect([0, 4, 6, 7].map(flightStage)).toEqual(['Idle', 'Ascent', 'Touchdown', 'Unknown (7)'])
   })

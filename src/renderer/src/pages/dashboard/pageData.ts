@@ -2,7 +2,7 @@ import {
   Activity, Battery, Compass, Crosshair, Gauge, LayoutDashboard, Map, Mountain, Navigation, Radio, Satellite, Signal,
   type LucideIcon,
 } from 'lucide-react'
-import { FIRST_ROCKET, type Device } from '@shared/device'
+import type { Device } from '@shared/device'
 import { driverById } from '@shared/drivers'
 import { fitRect, settle, type Item } from './layout'
 import { isPanelKind, panelConfig, panelType, type PanelKind } from './panels'
@@ -75,10 +75,11 @@ function trackingLayout(devices: readonly Device[]): Placed[] {
     ]
   }
   const rows = devices.length * 6
+  const extras = (d: Device) => own(d, ['roll', 'angle', ...(driverById(d.driver)?.arm ? ['stage' as const] : []), 'pyros'])
   return [
     { kind: 'map', x: 8, y: 0, w: 4, h: Math.max(rows, 6) },
     ...devices.flatMap((d, i) => own(d, ['altitude', 'speed']).map((p, n) => ({ ...p, x: n * 4, y: i * 6, w: 4, h: 6 }))),
-    ...devices.flatMap(d => own(d, ['roll', 'angle', 'pyros'])).map((p, i) => ({ ...p, x: (i % 4) * 3, y: rows + Math.floor(i / 4) * 6, w: 3, h: 6 })),
+    ...devices.flatMap(extras).map((p, i) => ({ ...p, x: (i % 4) * 3, y: rows + Math.floor(i / 4) * 6, w: 3, h: 6 })),
   ]
 }
 
@@ -125,7 +126,7 @@ export function cleanName(v: unknown): string {
 export interface SanitizeOptions {
   /** Give every page and panel a new id, as when importing, so nothing clashes with pages already here. */
   freshIds?: boolean
-  /** The rocket to give every page; otherwise its own, or the first one for pages from before there were rockets. */
+  /** The rocket to give every page; otherwise its own. */
   rocket?: string
 }
 
@@ -154,7 +155,7 @@ export function sanitizePages(raw: unknown, options: SanitizeOptions = {}): Dash
     if (!isObject(p)) return []
     const id = !options.freshIds && typeof p.id === 'string' && p.id && !seen.has(p.id) ? p.id : newId()
     seen.add(id)
-    const rocket = options.rocket ?? (typeof p.rocket === 'string' && p.rocket ? p.rocket : FIRST_ROCKET.id)
+    const rocket = options.rocket ?? (typeof p.rocket === 'string' && p.rocket ? p.rocket : '')
     return [{
       id,
       rocket,
