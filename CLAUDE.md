@@ -64,9 +64,11 @@ Put light-mode media in the PR body under the bullets: a screenshot, or a GIF if
 - `scripts/gui.mjs` drives the built app in a throwaway profile with a copy of `data/`. Write a short script in a temp folder that imports it, from the worktree if you are in one; run `npm run build` first.
 - Look at every image before posting it.
 - `scripts/pr-media.sh <branch> <files…>` uploads them and prints the markdown.
+- `data/example_full-demo.rpd` shows most of the app in 9 min: the real G2B2 Flight 2 Reperix and a simulated Fluctus, to touchdown, with each lost alone and both at once.
 - `data/example_warnings-tour.rpd` covers GPS loss, late and lost signal in 55 s.
 - `data/example_two-computers.rpd` is a simulated Reperix and Fluctus on one rocket, with the Fluctus lost for 20 s.
 - `data/example_telemetrum.rpd` is a real TeleMetrum flight, whose values are spread over several types of packet.
+- `data/example_telemetrum-fluctus.rpd` is that TeleMetrum flight with a simulated Fluctus on the same track, which is lost for 24 s in the descent while the TeleMetrum carries on.
 - `scripts/fake-radio.py` plays a recording into pretend serial ports, to try a live flight with no hardware.
 
 ## Principles
