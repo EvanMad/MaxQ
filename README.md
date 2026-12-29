@@ -2,6 +2,8 @@
 
 MaxQ aims to be the rocketry ground station software of my dreams. Universal to all major flight computers and customisable for any team's needs! Plug your ground stations into one computer and display live telemetry data for all your flight computers. 
 
+![Altitude, speed, map and attitude at apogee](docs/screenshots/flight-light.png)
+
 During my time at [LURA](https://leedsrocketry.co.uk/) I was responsible for manning the avionics ground station. This often meant opening multiple windows of AltOS, Fluctus Control Software, or (god forbid) the Reperix app that only works on some android phones. To get around this I gradually reverse engineered the protocols to communicate with each flight computer's ground stations and built up tools to simplify our setup. Now that I've graduated, I've been building this out into a proper application with the intent of eventually distributing it.
 
 **Features:** 
@@ -27,6 +29,12 @@ During my time at [LURA](https://leedsrocketry.co.uk/) I was responsible for man
 
 ## Demo
 https://github.com/user-attachments/assets/2f6121db-f430-46c9-a52c-7b49b08d2d7c
+
+| | |
+|---|---|
+| ![Map of a flight drifting out to sea](docs/screenshots/map-coast-light.png) | ![Map of a landing at an airfield, in dark mode](docs/screenshots/map-airfield-dark.png) |
+
+![Two flight computers compared, in dark mode](docs/screenshots/flight-dark.png)
 
 ## Documentation
 Documentation for you (and your agents) to understand and extend the MaxQ Ground Station.
